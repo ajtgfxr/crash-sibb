@@ -81,8 +81,8 @@ CREATE TABLE game_settings (
   value INTEGER NOT NULL
 );
 INSERT INTO game_settings(key, value) VALUES
-  ('reserve_milli', 1000000000),
-  ('total_issued_milli', 1000000000),
+  ('reserve_milli', 1000000000000000),
+  ('total_issued_milli', 1000000000000000),
   ('paused', 0),
   ('pause_requested', 0);
 
