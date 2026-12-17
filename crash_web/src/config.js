@@ -41,5 +41,5 @@ module.exports = {
   houseEdge: 1 - returnRate,
   growthRate: GROWTH_RATE,
   maxMultiplier: number('MAX_MULTIPLIER', MAX_MULTIPLIER, 1, 1000),
-  reserveSeedMilli: 1000000 * CREDITS_SCALE
+  reserveSeedMilli: 1000000000000 * CREDITS_SCALE
 };

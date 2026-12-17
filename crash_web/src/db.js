@@ -26,6 +26,8 @@ addColumn('rounds', 'total_payouts_milli', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('bets', 'stake_milli', 'INTEGER NOT NULL DEFAULT 1');
 addColumn('bets', 'payout_milli', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('credit_ledger', 'amount_milli', 'INTEGER NOT NULL DEFAULT 0');
+addColumn('sessions', 'sid_hash', 'TEXT');
+db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_sessions_sid_hash ON sessions(sid_hash) WHERE sid_hash IS NOT NULL');
 
 const userCols = columns('users');
 if (userCols.has('credits')) db.exec('UPDATE users SET credits_milli = credits * 1000 WHERE credits_milli = 0 AND credits > 0');
@@ -59,5 +61,30 @@ const seedSettings = db.transaction(() => {
   db.prepare("INSERT OR IGNORE INTO game_settings(key,value) VALUES('total_issued_milli',?)").run(total + actualReserve);
 });
 seedSettings();
+
+// Upgrade the previous 1-billion-CR seed to 1-trillion CR without touching
+// player balances or historical results. Old active bets had their stake
+// temporarily added to reserve; move those stakes into explicit escrow accounting.
+const migrateTreasuryModel = db.transaction(() => {
+  const versionRow = db.prepare("SELECT value FROM game_settings WHERE key='treasury_model_version'").get();
+  if (versionRow && Number(versionRow.value) >= 2) return;
+
+  const legacyIssued = 1000000000 * config.creditsScale;
+  const trillionIssued = 1000000000000 * config.creditsScale;
+  const issued = Number(db.prepare("SELECT value FROM game_settings WHERE key='total_issued_milli'").get().value);
+  if (issued === legacyIssued) {
+    const welcomeIssued = Number(db.prepare("SELECT COALESCE(SUM(amount_milli),0) AS total FROM credit_ledger WHERE reason='WELCOME_DEMO_CREDITS' AND amount_milli>0").get().total);
+    const increase = trillionIssued - legacyIssued + welcomeIssued;
+    db.prepare("UPDATE game_settings SET value=value+? WHERE key='reserve_milli'").run(increase);
+    db.prepare("UPDATE game_settings SET value=? WHERE key='total_issued_milli'").run(trillionIssued + welcomeIssued);
+  }
+
+  const activeStake = Number(db.prepare("SELECT COALESCE(SUM(stake_milli),0) AS total FROM bets WHERE status='ACTIVE'").get().total);
+  if (activeStake > 0) {
+    db.prepare("UPDATE game_settings SET value=value-? WHERE key='reserve_milli'").run(activeStake);
+  }
+  db.prepare("INSERT INTO game_settings(key,value) VALUES('treasury_model_version',2)").run();
+});
+migrateTreasuryModel();
 
 module.exports = db;

@@ -251,13 +251,13 @@ async function placeBet(request, env, user) {
       WHERE EXISTS (SELECT 1 FROM rounds WHERE id = ? AND status = 'BETTING' AND betting_ends_at > ?)
         AND EXISTS (SELECT 1 FROM users WHERE id = ? AND is_active = 1 AND credits_milli >= ?)
         AND NOT EXISTS (SELECT 1 FROM bets WHERE round_id = ? AND user_id = ?)
-        AND (SELECT value FROM game_settings WHERE key = 'reserve_milli') + ? >=
-          COALESCE((SELECT SUM(stake_milli * 25) FROM bets WHERE status = 'ACTIVE'), 0) + (? * 25)
+        AND (SELECT value FROM game_settings WHERE key = 'reserve_milli') >=
+          COALESCE((SELECT SUM(stake_milli * 24) FROM bets WHERE status = 'ACTIVE'), 0) + (? * 24)
       RETURNING id`,
-      [state.id, user.id, stakeMilli, auto, state.id, now, user.id, stakeMilli, state.id, user.id, stakeMilli, stakeMilli]).first();
+      [state.id, user.id, stakeMilli, auto, state.id, now, user.id, stakeMilli, state.id, user.id, stakeMilli]).first();
   } catch (error) {
     if (/unique/i.test(String(error?.message || error))) fail('You already placed a bet this round');
-    if (/virtual reserve/i.test(String(error?.message || error))) fail('The virtual reserve cannot cover all maximum demo payouts right now');
+    if (/virtual reserve/i.test(String(error?.message || error))) fail('The virtual reserve cannot cover all maximum demo profits right now');
     throw error;
   }
   if (!inserted) {
@@ -268,7 +268,7 @@ async function placeBet(request, env, user) {
     if (Number(current.credits_milli) < stakeMilli) fail('Not enough demo credits');
     const round = await first(env.DB, 'SELECT status, betting_ends_at FROM rounds WHERE id = ?', [state.id]);
     if (round?.status !== 'BETTING' || Number(round.betting_ends_at) <= now) fail('Betting is closed');
-    fail('The virtual reserve cannot cover all maximum demo payouts right now');
+    fail('The virtual reserve cannot cover all maximum demo profits right now');
   }
   const data = await getGameData(env, { fresh: true, extra: [statement(env.DB, 'SELECT * FROM users WHERE id = ?', [user.id])] });
   return json({ user: publicUser(data.extra[0].results[0]), state: toPublic(data, user.id) });
@@ -324,14 +324,20 @@ async function adminOverview(env) {
   const credits = await first(env.DB, 'SELECT COALESCE(SUM(credits_milli), 0) AS total FROM users');
   const settingsRows = await all(env.DB, 'SELECT key, value FROM game_settings');
   const s = Object.fromEntries(settingsRows.map(row => [row.key, Number(row.value)]));
-  const liabilities = await first(env.DB, 'SELECT COALESCE(SUM(stake_milli * 25), 0) AS total FROM bets WHERE status = \'ACTIVE\'');
+  const liabilities = await first(env.DB, "SELECT COALESCE(SUM(stake_milli * 24), 0) AS total FROM bets WHERE status = 'ACTIVE'");
+  const escrow = await first(env.DB, "SELECT COALESCE(SUM(stake_milli), 0) AS total FROM bets WHERE status = 'ACTIVE'");
+  const program = await first(env.DB, `SELECT COALESCE(SUM(CASE
+    WHEN status = 'LOST' THEN stake_milli
+    WHEN status = 'CASHED_OUT' THEN stake_milli - payout_milli
+    ELSE 0 END), 0) AS net FROM bets`);
   return json({
     users: { total: Number(users.total), active: Number(users.active) }, rounds: { total: Number(rounds.total) },
     credits: { total: Number(credits.total) / SCALE }, reserve: Number(s.reserve_milli) / SCALE,
+    programProfit: Number(program.net) / SCALE,
     reservedLiability: Number(liabilities.total) / SCALE,
     availableReserve: Math.max(0, Number(s.reserve_milli) - Number(liabilities.total)) / SCALE,
     totalIssued: Number(s.total_issued_milli) / SCALE,
-    integrityOk: Number(credits.total) + Number(s.reserve_milli) === Number(s.total_issued_milli),
+    integrityOk: Number(credits.total) + Number(s.reserve_milli) + Number(escrow.total) === Number(s.total_issued_milli),
     recent: await history(env, 10),
     game: { pausedByAdmin: !!s.paused || !!s.pause_requested, state: state?.state || 'BETTING' }
   });
@@ -386,6 +392,10 @@ async function routeApi(request, env) {
   const url = new URL(request.url);
   const path = url.pathname;
   const method = request.method.toUpperCase();
+  if (path === '/api/config' && method === 'GET') return json({
+    minBet: MIN_BET_MILLI / SCALE, maxBet: MAX_BET_MILLI / SCALE,
+    maxMultiplier: MAX_MULTIPLIER, growthRate: GROWTH_RATE, bettingSeconds: 6.3
+  });
   if (path === '/api/game/state' && method === 'GET') {
     const [user, data] = await Promise.all([getUser(request, env), getGameData(env)]);
     return json(toPublic(data, user?.id ?? null));
@@ -484,7 +494,20 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname.startsWith('/api/')) {
-      try { return await routeApi(request, env); }
+      try {
+        if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method.toUpperCase())) {
+          const origin = request.headers.get('origin');
+          const referer = request.headers.get('referer');
+          const source = origin || referer;
+          if (source) {
+            let sourceOrigin;
+            try { sourceOrigin = new URL(source).origin; }
+            catch { fail('Invalid request origin', 403); }
+            if (sourceOrigin !== url.origin) fail('Cross-origin request blocked', 403);
+          }
+        }
+        return await routeApi(request, env);
+      }
       catch (error) {
         const status = Number(error?.status) || 500;
         if (status >= 500) console.error('Worker API error:', error);

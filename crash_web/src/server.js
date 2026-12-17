@@ -22,6 +22,14 @@ app.use(express.urlencoded({ extended: false, limit: '8kb' }));
 
 const CREDITS_SCALE = config.creditsScale;
 const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
+
+// Upgrade existing sessions in place: old cookies remain valid, while the database
+// stores only SHA-256 digests for all sessions created after this migration.
+const migrateSessionHashes = db.prepare('UPDATE sessions SET sid_hash=? WHERE sid=? AND sid_hash IS NULL');
+for (const session of db.prepare('SELECT sid FROM sessions WHERE sid_hash IS NULL').all()) {
+  const digest = crypto.createHash('sha256').update(String(session.sid)).digest('hex');
+  migrateSessionHashes.run(digest, session.sid);
+}
 const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: 'draft-7', legacyHeaders: false });
 const actionLimiter = rateLimit({ windowMs: 60 * 1000, limit: 50, standardHeaders: 'draft-7', legacyHeaders: false });
 
@@ -37,16 +45,17 @@ function sessionMiddleware(req, res, next) {
   req.user = null;
   req.sessionId = null;
   if (sid) {
-    const row = db.prepare(`SELECT s.sid,u.id,u.username,u.display_id,u.role,u.credits_milli,u.is_active
-      FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.sid=? AND s.expires_at>?`).get(sid, Date.now());
-    if (row && row.is_active) { req.user = row; req.sessionId = sid; }
-    else if (row) db.prepare('DELETE FROM sessions WHERE sid=?').run(sid);
+    const digest = crypto.createHash('sha256').update(String(sid)).digest('hex');
+    const row = db.prepare(`SELECT s.sid_hash,u.id,u.username,u.display_id,u.role,u.credits_milli,u.is_active
+      FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.sid_hash=? AND s.expires_at>?`).get(digest, Date.now());
+    if (row && row.is_active) { req.user = row; req.sessionId = digest; }
+    else if (row) db.prepare('DELETE FROM sessions WHERE sid_hash=?').run(digest);
   }
   req.login = user => {
-    const nonce = crypto.randomBytes(32);
-    const id = crypto.createHmac('sha256', config.sessionSecret).update(nonce).digest('hex');
-    db.prepare('INSERT INTO sessions(sid,user_id,expires_at) VALUES(?,?,?)').run(id, user.id, Date.now() + SESSION_MS);
-    res.cookie('crash_sid', id, {
+    const token = crypto.randomBytes(32).toString('hex');
+    const digest = crypto.createHash('sha256').update(token).digest('hex');
+    db.prepare('INSERT INTO sessions(sid,sid_hash,user_id,expires_at) VALUES(?,?,?,?)').run(digest, digest, user.id, Date.now() + SESSION_MS);
+    res.cookie('crash_sid', token, {
       httpOnly: true, sameSite: 'strict', secure: process.env.NODE_ENV === 'production',
       path: '/', maxAge: SESSION_MS
     });
@@ -54,6 +63,21 @@ function sessionMiddleware(req, res, next) {
   next();
 }
 app.use(sessionMiddleware);
+
+// Reject cross-origin state-changing requests when browser origin metadata is present.
+app.use('/api', (req, res, next) => {
+  if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
+  const expectedHost = String(req.get('host') || '').toLowerCase();
+  for (const candidate of [req.get('origin'), req.get('referer')].filter(Boolean)) {
+    try {
+      if (new URL(candidate).host.toLowerCase() !== expectedHost) {
+        return res.status(403).json({ error: 'Cross-origin request blocked' });
+      }
+    } catch { return res.status(403).json({ error: 'Invalid request origin' }); }
+    if (req.get('origin')) break;
+  }
+  next();
+});
 
 const requireAuth = (req, res, next) => req.user ? next() : res.status(401).json({ error: 'Please sign in' });
 const requireAdmin = (req, res, next) => req.user?.role === 'admin' ? next() : res.status(403).json({ error: 'Admin access required' });
@@ -79,6 +103,10 @@ function signedMilli(value) {
 }
 
 app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'crash-simulator', mode: 'virtual-credits-only' }));
+app.get('/api/config', (_req, res) => res.json({
+  minBet: config.minBet, maxBet: config.maxBet, maxMultiplier: config.maxMultiplier,
+  growthRate: config.growthRate, bettingSeconds: config.bettingSeconds
+}));
 app.post('/api/auth/register', authLimiter, async (req, res) => {
   const { username, password } = req.body || {};
   if (!usernameOk(username) || typeof password !== 'string' || password.length < 10 || password.length > 72) {
@@ -87,11 +115,9 @@ app.post('/api/auth/register', authLimiter, async (req, res) => {
   try {
     const hash = await bcrypt.hash(password, 12);
     const create = db.transaction(() => {
-      const reserve = db.prepare("SELECT value FROM game_settings WHERE key='reserve_milli'").get().value;
-      if (reserve - config.startingCreditsMilli < game.reservedPayoutMilli()) throw new Error('The virtual reserve cannot fund a new demo account right now');
       const result = db.prepare('INSERT INTO users(username,display_id,password_hash,credits_milli) VALUES(?,?,?,?)')
         .run(username, displayId(), hash, config.startingCreditsMilli);
-      db.prepare("UPDATE game_settings SET value=value-? WHERE key='reserve_milli'").run(config.startingCreditsMilli);
+      db.prepare("UPDATE game_settings SET value=value+? WHERE key='total_issued_milli'").run(config.startingCreditsMilli);
       db.prepare('INSERT INTO credit_ledger(user_id,amount_milli,reason) VALUES(?,?,?)')
         .run(result.lastInsertRowid, config.startingCreditsMilli, 'WELCOME_DEMO_CREDITS');
       return db.prepare('SELECT id,username,role,credits_milli FROM users WHERE id=?').get(result.lastInsertRowid);
@@ -118,7 +144,7 @@ app.post('/api/auth/login', authLimiter, async (req, res) => {
   res.json({ user: publicUser(user) });
 });
 app.post('/api/auth/logout', (req, res) => {
-  if (req.sessionId) db.prepare('DELETE FROM sessions WHERE sid=?').run(req.sessionId);
+  if (req.sessionId) db.prepare('DELETE FROM sessions WHERE sid_hash=?').run(req.sessionId);
   res.clearCookie('crash_sid', { httpOnly: true, sameSite: 'strict', secure: process.env.NODE_ENV === 'production', path: '/' });
   res.json({ ok: true });
 });
@@ -170,7 +196,7 @@ app.post('/api/admin/users/:id/credits', requireAuth, requireAdmin, (req, res) =
     const newBalance = target.credits_milli + amountMilli;
     if (newBalance < 0) throw new Error('Adjustment would make balance negative');
     const reserve = db.prepare("SELECT value FROM game_settings WHERE key='reserve_milli'").get().value;
-    if (amountMilli > 0 && reserve - amountMilli < game.reservedPayoutMilli()) throw new Error('The uncommitted virtual reserve does not have enough demo credits');
+    if (amountMilli > 0 && reserve - amountMilli < game.reservedProfitMilli()) throw new Error('The uncommitted virtual reserve does not have enough demo credits');
     db.prepare('UPDATE users SET credits_milli=? WHERE id=?').run(newBalance, id);
     db.prepare("UPDATE game_settings SET value=value-? WHERE key='reserve_milli'").run(amountMilli);
     db.prepare('INSERT INTO credit_ledger(user_id,amount_milli,reason) VALUES(?,?,?)').run(id, amountMilli, `ADMIN: ${reason}`);
@@ -206,9 +232,9 @@ app.get('/api/admin/audit', requireAuth, requireAdmin, (_req, res) => {
 app.get('/api/admin/report', requireAuth, requireAdmin, (req, res) => {
   const from = String(req.query.from || '').match(/^\d{4}-\d{2}-\d{2}$/)?.[0] || null;
   const to = String(req.query.to || '').match(/^\d{4}-\d{2}-\d{2}$/)?.[0] || null;
-  const where = [], params = [];
+  const where = ["r.status = 'CRASHED'"], params = [];
   if (from) { where.push("datetime(r.crashed_at/1000,'unixepoch') >= datetime(?)"); params.push(`${from} 00:00:00`); }
-  if (to) { where.push("datetime(r.crashed_at/1000,'unixepoch') < datetime(?)"); params.push(`${to} 00:00:00`,); }
+  if (to) { where.push("datetime(r.crashed_at/1000,'unixepoch') < datetime(?, '+1 day')"); params.push(`${to} 00:00:00`); }
   const filter = where.length ? `WHERE ${where.join(' AND ')}` : '';
   const summary = db.prepare(`SELECT COUNT(DISTINCT r.id) AS rounds, COUNT(b.id) AS bets,
     COALESCE(SUM(b.stake_milli),0) AS staked, COALESCE(SUM(b.payout_milli),0) AS paid,

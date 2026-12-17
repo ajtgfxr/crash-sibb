@@ -101,6 +101,7 @@ CREATE TABLE game_settings (
 INSERT INTO game_settings(key, value) VALUES
   ('reserve_milli', 1000000000000000),
   ('total_issued_milli', 1000000000000000),
+  ('treasury_model_version', 2),
   ('paused', 0),
   ('pause_requested', 0);
 
@@ -111,32 +112,27 @@ CREATE TABLE api_rate_limits (
   PRIMARY KEY (bucket_hash, window_started_at)
 );
 
--- New player credit is transferred from the virtual reserve, never minted.
+-- Welcome credits are minted outside the treasury. Total issuance records the grant; the reserve is untouched.
 CREATE TRIGGER grant_welcome_credits
 AFTER INSERT ON users
 WHEN NEW.role = 'player'
 BEGIN
-  SELECT CASE WHEN
-    (SELECT value FROM game_settings WHERE key = 'reserve_milli') - 5000000 <
-    COALESCE((SELECT SUM(stake_milli * 25) FROM bets WHERE status = 'ACTIVE'), 0)
-  THEN RAISE(ABORT, 'The virtual reserve cannot fund a new demo account right now') END;
-  UPDATE game_settings SET value = value - 5000000 WHERE key = 'reserve_milli';
   UPDATE users SET credits_milli = 5000000 WHERE id = NEW.id;
+  UPDATE game_settings SET value = value + 5000000 WHERE key = 'total_issued_milli';
   INSERT INTO credit_ledger(user_id, amount_milli, reason) VALUES (NEW.id, 5000000, 'WELCOME_DEMO_CREDITS');
 END;
 
--- Bets debit the player, add the stake to the reserve, and write the ledger atomically.
+-- Bets debit the player and hold the stake as escrow; the reserve is unchanged until settlement.
 CREATE TRIGGER settle_new_bet
 AFTER INSERT ON bets
 BEGIN
   SELECT CASE WHEN
-    (SELECT value FROM game_settings WHERE key = 'reserve_milli') + NEW.stake_milli <
-    COALESCE((SELECT SUM(stake_milli * 25) FROM bets WHERE status = 'ACTIVE'), 0)
-  THEN RAISE(ABORT, 'The virtual reserve cannot cover all maximum demo payouts right now') END;
+    (SELECT value FROM game_settings WHERE key = 'reserve_milli') <
+    COALESCE((SELECT SUM(stake_milli * 24) FROM bets WHERE status = 'ACTIVE'), 0)
+  THEN RAISE(ABORT, 'The virtual reserve cannot cover all maximum demo profits right now') END;
   UPDATE users SET credits_milli = credits_milli - NEW.stake_milli
     WHERE id = NEW.user_id AND is_active = 1 AND credits_milli >= NEW.stake_milli;
   SELECT CASE WHEN changes() != 1 THEN RAISE(ABORT, 'Not enough demo credits or account unavailable') END;
-  UPDATE game_settings SET value = value + NEW.stake_milli WHERE key = 'reserve_milli';
   UPDATE rounds SET total_bets_milli = total_bets_milli + NEW.stake_milli WHERE id = NEW.round_id;
   INSERT INTO credit_ledger(user_id, amount_milli, reason, reference_id)
     VALUES (NEW.user_id, -NEW.stake_milli, 'ROUND_BET', NEW.id);
@@ -147,13 +143,21 @@ CREATE TRIGGER settle_cashout
 AFTER UPDATE OF status ON bets
 WHEN OLD.status = 'ACTIVE' AND NEW.status = 'CASHED_OUT'
 BEGIN
-  UPDATE game_settings SET value = value - NEW.payout_milli
-    WHERE key = 'reserve_milli' AND value >= NEW.payout_milli;
+  UPDATE game_settings SET value = value - (NEW.payout_milli - NEW.stake_milli)
+    WHERE key = 'reserve_milli' AND value >= (NEW.payout_milli - NEW.stake_milli);
   SELECT CASE WHEN changes() != 1 THEN RAISE(ABORT, 'Virtual reserve integrity check failed') END;
   UPDATE users SET credits_milli = credits_milli + NEW.payout_milli WHERE id = NEW.user_id;
   UPDATE rounds SET total_payouts_milli = total_payouts_milli + NEW.payout_milli WHERE id = NEW.round_id;
   INSERT INTO credit_ledger(user_id, amount_milli, reason, reference_id)
     VALUES (NEW.user_id, NEW.payout_milli, 'ROUND_PAYOUT', NEW.id);
+END;
+
+-- A losing bet transfers the staked amount to the program reserve exactly once.
+CREATE TRIGGER settle_lost_bet
+AFTER UPDATE OF status ON bets
+WHEN OLD.status = 'ACTIVE' AND NEW.status = 'LOST'
+BEGIN
+  UPDATE game_settings SET value = value + NEW.stake_milli WHERE key = 'reserve_milli';
 END;
 
 -- Admin adjustments are journaled as a single row; this trigger applies all accounting side effects.
@@ -168,8 +172,8 @@ BEGIN
     THEN RAISE(ABORT, 'Adjustment would make balance negative') END;
   SELECT CASE WHEN NEW.amount_milli > 0 AND
     (SELECT value FROM game_settings WHERE key = 'reserve_milli') - NEW.amount_milli <
-    COALESCE((SELECT SUM(stake_milli * 25) FROM bets WHERE status = 'ACTIVE'), 0)
-    THEN RAISE(ABORT, 'The uncommitted virtual reserve does not have enough demo credits') END;
+    COALESCE((SELECT SUM(stake_milli * 24) FROM bets WHERE status = 'ACTIVE'), 0)
+    THEN RAISE(ABORT, 'The available virtual reserve does not have enough demo credits') END;
   UPDATE users SET credits_milli = credits_milli + NEW.amount_milli WHERE id = NEW.target_user_id;
   UPDATE game_settings SET value = value - NEW.amount_milli WHERE key = 'reserve_milli';
   INSERT INTO credit_ledger(user_id, amount_milli, reason)

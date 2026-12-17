@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#080d18">
+  <meta name="theme-color" content="#080a0d">
   <meta name="description" content="Crash Lab — a virtual-credit crash game for learning about risk. No real money.">
   <title>Crash Lab</title>
   <link rel="icon" href="/assets/icon.png">
@@ -26,9 +26,9 @@
       </div>
     </header>
 
-    <main class="layout">
+    <main class="layout" dir="ltr">
       <section class="card stage-card" aria-label="Game">
-        <div class="stage" id="stage">
+        <div class="stage" id="stage" dir="ltr">
           <div class="stars" aria-hidden="true"></div>
           <div class="guides" id="guides"></div>
           <svg class="trail" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
@@ -40,10 +40,10 @@
             <div class="plane-rot" id="planeRot">
               <span class="burst"></span>
               <svg class="jet" viewBox="-8 0 80 30" width="104" height="39">
-                <defs><linearGradient id="jetBody" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#65e5dc"/><stop offset="1" stop-color="#eaf8ff"/></linearGradient></defs>
-                <path class="flame" d="M3 15 L-8 11.5 L-4 15 L-8 18.5 Z" fill="#dff6ff"/>
+                <defs><linearGradient id="jetBody" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ff9e3d"/><stop offset="1" stop-color="#fff0d8"/></linearGradient></defs>
+                <path class="flame" d="M3 15 L-8 11.5 L-4 15 L-8 18.5 Z" fill="#ffd49a"/>
                 <path d="M3 15 L6 8 L13 8 L22 12.5 L34 12 L26 1.5 L32 1.5 L47 11 L60 10 Q70 11.5 70 15 Q70 18.5 60 20 L47 19 L32 28.5 L26 28.5 L34 18 L22 17.5 L13 22 L6 22 Z" fill="url(#jetBody)"/>
-                <path d="M52 12 Q59 11.5 64 14 L52 14 Z" fill="#0b1626" opacity=".55"/>
+                <path d="M52 12 Q59 11.5 64 14 L52 14 Z" fill="#23170d" opacity=".55"/>
               </svg>
             </div>
           </div>

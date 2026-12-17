@@ -1,26 +1,127 @@
 <!doctype html>
-<html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#080d18"><title>Crash Lab — Control Room</title><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/admin.css"><link rel="stylesheet" href="/integration.css"></head>
-<body>
-  <header class="topbar"><a class="brand" href="/"><span class="brand-mark">C<span>×</span></span><span>CRASH<span class="brand-muted">LAB</span><small>CONTROL ROOM</small></span></a><div class="top-actions"><a class="btn btn-outline" href="/">← Back to simulator</a><button id="adminLogout" class="btn btn-outline">Sign out</button></div></header>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#080a0d">
+  <meta name="description" content="Crash Lab — administrator control room for a virtual-credit simulator.">
+  <title>Crash Lab — Control Room</title>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/admin.css">
+  <link rel="stylesheet" href="/integration.css">
+</head>
+<body class="admin-page">
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="Crash Lab home">
+      <span class="brand-mark">C<span>×</span></span>
+      <span>CRASH<span class="brand-muted">LAB</span><small data-i="controlRoom">CONTROL ROOM</small></span>
+    </a>
+    <div class="top-actions">
+      <button id="adminLangToggle" class="btn btn-outline lang-switch" type="button">العربية</button>
+      <a class="btn btn-outline" href="/" data-i="backToGame">Back to simulator</a>
+      <button id="adminLogout" class="btn btn-outline" type="button" data-i="signOut">Sign out</button>
+    </div>
+  </header>
+
   <main class="admin-main">
-    <div class="admin-heading"><div><span class="eyebrow">SYSTEM OPERATIONS</span><h1>Control <em>room.</em></h1><p>Manage pilot accounts and virtual demo credits. All adjustments are recorded in the audit trail.</p></div><span class="demo-pill"><i></i> VIRTUAL CREDITS ONLY</span></div>
-    <div id="adminError" class="admin-error hidden"></div>
-    <section class="admin-stats">
-      <article class="panel stat"><span>REGISTERED PILOTS</span><b id="usersTotal">—</b><small id="usersActive">— active</small></article>
-      <article class="panel stat"><span>ROUNDS GENERATED</span><b id="roundsTotal">—</b><small>Since simulator launch</small></article>
-      <article class="panel stat"><span>DEMO CREDITS IN CIRCULATION</span><b id="creditsTotal">—</b><small>Fictional points only</small></article>
-      <article class="panel stat"><span>VIRTUAL RESERVE</span><b id="reserveTotal">—</b><small id="integrityState">Checking point integrity…</small></article>
+    <div class="admin-heading">
+      <div>
+        <span class="eyebrow" data-i="systemOps">SYSTEM OPERATIONS</span>
+        <h1><span data-i="control">Control</span> <em data-i="room">room.</em></h1>
+        <p data-i="adminIntro">Manage player accounts and virtual demo credits. All adjustments are recorded in the audit trail.</p>
+      </div>
+      <span class="demo-pill"><i></i><span data-i="virtualOnly">VIRTUAL CREDITS ONLY</span></span>
+    </div>
+
+    <div id="adminError" class="admin-error hidden" role="alert"></div>
+
+    <section class="admin-stats" aria-label="Overview">
+      <article class="panel stat"><span data-i="registeredPlayers">REGISTERED PLAYERS</span><b id="usersTotal">—</b><small id="usersActive">— active</small></article>
+      <article class="panel stat"><span data-i="roundsGenerated">ROUNDS GENERATED</span><b id="roundsTotal">—</b><small data-i="sinceLaunch">Since simulator launch</small></article>
+      <article class="panel stat"><span data-i="creditsCirculation">DEMO CREDITS IN CIRCULATION</span><b id="creditsTotal">—</b><small data-i="fictionalPoints">Fictional points only</small></article>
+      <article class="panel stat"><span data-i="virtualReserve">VIRTUAL RESERVE</span><b id="reserveTotal">—</b><small id="integrityState" data-i="checkingIntegrity">Checking ledger integrity…</small></article>
+      <article class="panel stat"><span data-i="programProfit">PROGRAM RESULT</span><b id="programProfit">—</b><small data-i="programProfitHelp">Settled game results only</small></article>
     </section>
-    <section class="panel game-control"><div><span class="panel-kicker">ROUND CONTROL</span><h3>Simulation status: <b id="gameState">—</b></h3><p id="gameControlNote">The current flight will finish before the simulator pauses.</p></div><button id="gameControlButton" class="btn btn-outline">STOP AFTER ROUND</button></section>
+
+    <section class="panel game-control">
+      <div>
+        <span class="panel-kicker" data-i="roundControl">ROUND CONTROL</span>
+        <h3><span data-i="simulationStatus">Simulation status:</span> <b id="gameState">—</b></h3>
+        <p id="gameControlNote" data-i="finishBeforePause">The current flight will finish before the simulator pauses.</p>
+      </div>
+      <button id="gameControlButton" class="btn btn-outline" type="button" data-i="stopAfterRound">STOP AFTER ROUND</button>
+    </section>
+
     <section class="admin-content">
-      <article class="panel admin-users"><div class="panel-title"><div><span class="panel-kicker">PILOT DIRECTORY</span><h3>Player accounts</h3><p class="panel-help">Search, adjust demo credits, or pause an account.</p></div><input id="userSearch" class="admin-search" placeholder="Search username…"></div><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>PILOT</th><th>DEMO CREDITS</th><th>STATUS</th><th>JOINED</th><th>ACTIONS</th></tr></thead><tbody id="userRows"><tr><td colspan="5">Loading accounts…</td></tr></tbody></table></div></article>
-      <article class="panel admin-ops"><div class="panel-title"><div><span class="panel-kicker">OPERATIONS</span><h3>At a glance</h3></div><button id="refreshAdmin" class="icon-btn" type="button" title="Refresh">↻</button></div><div class="ops-list"><div><span>Game state</span><b id="opsState">—</b></div><div><span>Active players</span><b id="opsPlayers">—</b></div><div><span>Available reserve</span><b id="opsReserve">—</b></div></div><p class="ops-note">Use the round control above to pause new rounds safely. Existing activity is allowed to finish.</p></article>
+      <article class="panel admin-users">
+        <div class="panel-title">
+          <div><span class="panel-kicker" data-i="playerDirectory">PLAYER DIRECTORY</span><h3 data-i="playerAccounts">Player accounts</h3><p class="panel-help" data-i="userDirectoryHelp">Search, adjust demo credits, or pause an account.</p></div>
+          <input id="userSearch" class="admin-search" type="search" placeholder="Search username…" autocomplete="off">
+        </div>
+        <div class="admin-table-wrap"><table class="admin-table">
+          <thead><tr><th data-i="player">PLAYER</th><th data-i="demoCredits">DEMO CREDITS</th><th data-i="status">STATUS</th><th data-i="joined">JOINED</th><th data-i="actions">ACTIONS</th></tr></thead>
+          <tbody id="userRows"><tr><td colspan="5" data-i="loadingAccounts">Loading accounts…</td></tr></tbody>
+        </table></div>
+      </article>
+
+      <article class="panel admin-ops">
+        <div class="panel-title"><div><span class="panel-kicker" data-i="operations">OPERATIONS</span><h3 data-i="atGlance">At a glance</h3></div><button id="refreshAdmin" class="icon-btn" type="button" title="Refresh" aria-label="Refresh">↻</button></div>
+        <div class="ops-list">
+          <div><span data-i="gameStateLabel">Game state</span><b id="opsState">—</b></div>
+          <div><span data-i="activePlayers">Active players</span><b id="opsPlayers">—</b></div>
+          <div><span data-i="availableReserve">Available reserve</span><b id="opsReserve">—</b></div>
+        </div>
+        <p class="ops-note" data-i="pauseExplanation">Pause safely: the current round and its result finish before new rounds stop.</p>
+      </article>
     </section>
-    <section class="panel audit-panel"><div class="panel-title"><div><span class="panel-kicker">ACCOUNTABILITY</span><h3>Administrative audit trail</h3></div></div><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>TIME</th><th>ADMIN</th><th>ACTION</th><th>TARGET</th><th>DETAILS</th></tr></thead><tbody id="auditRows"><tr><td colspan="5">Loading audit trail…</td></tr></tbody></table></div></section>
-    <section class="panel report-panel"><div class="panel-title"><div><span class="panel-kicker">REPORTING</span><h3>Operations report</h3><p class="panel-help">Private admin data: rounds, bets, payouts, player performance, and daily totals.</p></div><div class="report-actions"><input id="reportFrom" type="date" aria-label="From date"><input id="reportTo" type="date" aria-label="To date"><button id="loadReport" class="btn btn-primary" type="button">RUN REPORT</button><button id="exportReport" class="btn btn-outline" type="button">EXPORT CSV</button></div></div><div class="report-stats"><div><span>ROUNDS</span><b id="reportRounds">—</b></div><div><span>BETS</span><b id="reportBets">—</b></div><div><span>STAKED</span><b id="reportStaked">—</b></div><div><span>PAID OUT</span><b id="reportPaid">—</b></div><div><span>AVG CRASH</span><b id="reportAverage">—</b></div><div><span>HIGHEST CRASH</span><b id="reportHighest">—</b></div></div><div class="report-grid"><div><h4>Top players</h4><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>PLAYER</th><th>BETS</th><th>STAKED</th><th>NET</th></tr></thead><tbody id="reportPlayers"><tr><td colspan="4">Run a report to load data.</td></tr></tbody></table></div></div><div><h4>Daily totals</h4><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>DAY</th><th>ROUNDS</th><th>BETS</th><th>STAKED</th></tr></thead><tbody id="reportDaily"><tr><td colspan="4">Run a report to load data.</td></tr></tbody></table></div></div></div></section>
+
+    <section class="panel audit-panel">
+      <div class="panel-title"><div><span class="panel-kicker" data-i="accountability">ACCOUNTABILITY</span><h3 data-i="auditTrail">Administrative audit trail</h3><p class="panel-help" data-i="auditHelp">A record of account, balance, and simulator-control changes.</p></div></div>
+      <div class="admin-table-wrap"><table class="admin-table"><thead><tr><th data-i="time">TIME</th><th data-i="administrator">ADMINISTRATOR</th><th data-i="action">ACTION</th><th data-i="target">TARGET</th><th data-i="details">DETAILS</th></tr></thead><tbody id="auditRows"><tr><td colspan="5" data-i="loadingAudit">Loading audit trail…</td></tr></tbody></table></div>
+    </section>
+
+    <section class="panel report-panel">
+      <div class="panel-title report-title">
+        <div><span class="panel-kicker" data-i="reporting">REPORTING</span><h3 data-i="operationsReport">Operations report</h3><p class="panel-help" data-i="reportHelp">Rounds, bets, payouts, player performance, and daily totals.</p></div>
+        <div class="report-actions">
+          <label><span data-i="fromDate">From</span><input id="reportFrom" type="date" aria-label="From date"></label>
+          <label><span data-i="toDate">To</span><input id="reportTo" type="date" aria-label="To date"></label>
+          <button id="loadReport" class="btn btn-primary" type="button" data-i="runReport">RUN REPORT</button>
+          <button id="exportReport" class="btn btn-outline" type="button" data-i="exportCsv">EXPORT CSV</button>
+        </div>
+      </div>
+      <div class="report-stats">
+        <div><span data-i="rounds">ROUNDS</span><b id="reportRounds">—</b></div>
+        <div><span data-i="bets">BETS</span><b id="reportBets">—</b></div>
+        <div><span data-i="staked">STAKED</span><b id="reportStaked">—</b></div>
+        <div><span data-i="paidOut">PAID OUT</span><b id="reportPaid">—</b></div>
+        <div><span data-i="averageCrash">AVG. CRASH</span><b id="reportAverage">—</b></div>
+        <div><span data-i="highestCrash">HIGHEST CRASH</span><b id="reportHighest">—</b></div>
+      </div>
+      <div class="report-grid">
+        <div><h4 data-i="topPlayers">Top players</h4><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th data-i="player">PLAYER</th><th data-i="bets">BETS</th><th data-i="staked">STAKED</th><th data-i="net">NET</th></tr></thead><tbody id="reportPlayers"><tr><td colspan="4" data-i="runReportToLoad">Run a report to load data.</td></tr></tbody></table></div></div>
+        <div><h4 data-i="dailyTotals">Daily totals</h4><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th data-i="day">DAY</th><th data-i="rounds">ROUNDS</th><th data-i="bets">BETS</th><th data-i="staked">STAKED</th></tr></thead><tbody id="reportDaily"><tr><td colspan="4" data-i="runReportToLoad">Run a report to load data.</td></tr></tbody></table></div></div>
+      </div>
+    </section>
   </main>
-  <div id="creditModal" class="modal hidden"><div class="modal-backdrop" data-close></div><div class="modal-card"><button class="modal-close" data-close>×</button><span class="panel-kicker">DEMO CREDIT ADJUSTMENT</span><h2 id="creditTitle">Adjust pilot balance</h2><p class="modal-copy">This changes fictional points only. Enter a positive or negative amount (up to three decimals) and provide a reason.</p><form id="creditForm"><input id="targetId" type="hidden"><label class="field-label">Amount (+ / −)</label><input id="creditAmount" class="text-input" type="number" step=".001" min="-100000" max="100000" required><label class="field-label">Reason</label><input id="creditReason" class="text-input" maxlength="120" minlength="4" required><button class="btn btn-primary btn-wide">SAVE ADJUSTMENT</button><p id="creditMessage" class="form-message"></p></form></div></div>
-  <div id="userModal" class="modal hidden"><div class="modal-backdrop" data-close-user></div><div class="modal-card wide-modal"><button class="modal-close" data-close-user>×</button><span class="panel-kicker">PLAYER DETAILS</span><h2 id="userTitle">Player</h2><div id="userDetails" class="account-details">Loading…</div></div></div>
-  <div id="toast" class="toast"></div><script src="/admin.js" defer></script>
-</body></html>
+
+  <div id="creditModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="creditTitle">
+    <div class="modal-backdrop" data-close></div><div class="modal-card">
+      <button class="modal-close" data-close type="button" aria-label="Close">×</button>
+      <span class="panel-kicker" data-i="creditAdjustment">DEMO CREDIT ADJUSTMENT</span>
+      <h2 id="creditTitle" data-i="adjustBalance">Adjust player balance</h2>
+      <p class="modal-copy" data-i="creditModalHelp">This changes fictional points only. Enter a positive or negative amount and provide a reason.</p>
+      <form id="creditForm"><input id="targetId" type="hidden"><label class="field-label" for="creditAmount" data-i="amount">Amount (+ / −)</label><input id="creditAmount" class="text-input" type="number" step=".001" min="-100000" max="100000" required><label class="field-label" for="creditReason" data-i="reason">Reason</label><input id="creditReason" class="text-input" maxlength="120" minlength="4" required><button class="btn btn-primary btn-wide" type="submit" data-i="saveAdjustment">SAVE ADJUSTMENT</button><p id="creditMessage" class="form-message" role="alert"></p></form>
+    </div>
+  </div>
+
+  <div id="userModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="userTitle">
+    <div class="modal-backdrop" data-close-user></div><div class="modal-card wide-modal">
+      <button class="modal-close" data-close-user type="button" aria-label="Close">×</button>
+      <span class="panel-kicker" data-i="playerDetails">PLAYER DETAILS</span><h2 id="userTitle">Player</h2><div id="userDetails" class="account-details" data-i="loading">Loading…</div>
+    </div>
+  </div>
+  <div id="toast" class="toast" role="status"></div>
+  <script src="/admin.js" defer></script>
+</body>
+</html>

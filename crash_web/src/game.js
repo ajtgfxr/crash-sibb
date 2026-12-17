@@ -27,8 +27,10 @@ const statements = {
   allActiveBets: db.prepare("SELECT stake_milli FROM bets WHERE status='ACTIVE'")
 };
 
-function reservedPayoutMilli() {
-  return statements.allActiveBets.all().reduce((total, bet) => total + payoutMilli(bet.stake_milli, config.maxMultiplier), 0);
+function reservedProfitMilli() {
+  return statements.allActiveBets.all().reduce((total, bet) => {
+    return total + Math.max(0, payoutMilli(bet.stake_milli, config.maxMultiplier) - bet.stake_milli);
+  }, 0);
 }
 
 const placeBetTx = db.transaction((round, userId, stakeMilli, autoCashout) => {
@@ -36,12 +38,12 @@ const placeBetTx = db.transaction((round, userId, stakeMilli, autoCashout) => {
   if (!user || !user.is_active) throw new Error('Account unavailable');
   if (statements.getBet.get(round.id, userId)) throw new Error('You already placed a bet this round');
   const reserve = statements.getReserve.get().value;
-  const requiredForBet = reservedPayoutMilli() + payoutMilli(stakeMilli, config.maxMultiplier);
-  if (reserve + stakeMilli < requiredForBet) throw new Error('The virtual reserve cannot cover all maximum demo payouts right now');
+  const newMaximumProfit = Math.max(0, payoutMilli(stakeMilli, config.maxMultiplier) - stakeMilli);
+  const requiredForBet = reservedProfitMilli() + newMaximumProfit;
+  if (reserve < requiredForBet) throw new Error('The virtual reserve cannot cover all maximum demo profits right now');
   const changed = statements.debit.run(stakeMilli, userId, stakeMilli);
   if (!changed.changes) throw new Error('Not enough demo credits');
   const result = statements.insertBet.run(round.id, userId, stakeMilli, autoCashout);
-  statements.setReserve.run(reserve + stakeMilli);
   statements.ledger.run(userId, -stakeMilli, 'ROUND_BET', result.lastInsertRowid);
   statements.totals.run(stakeMilli, round.id);
   const updated = statements.user.get(userId);
@@ -50,13 +52,14 @@ const placeBetTx = db.transaction((round, userId, stakeMilli, autoCashout) => {
 
 const cashoutTx = db.transaction((bet, userId, multiplier) => {
   const calculated = payoutMilli(bet.stake_milli, multiplier);
+  const profit = Math.max(0, calculated - bet.stake_milli);
   const reserve = statements.getReserve.get().value;
-  if (reserve < calculated) throw new Error('Virtual reserve integrity check failed; payout was not changed');
+  if (reserve < profit) throw new Error('Virtual reserve integrity check failed; payout was not changed');
   const payout = calculated;
   const changed = statements.cashBet.run(multiplier, payout, bet.id);
   if (!changed.changes) throw new Error('Bet is no longer active');
   statements.credit.run(payout, userId);
-  statements.setReserve.run(reserve - payout);
+  statements.setReserve.run(reserve - profit);
   statements.ledger.run(userId, payout, 'ROUND_PAYOUT', bet.id);
   statements.payoutTotal.run(payout, bet.round_id);
   return { payout, balanceMilli: statements.user.get(userId).credits_milli };
@@ -111,7 +114,10 @@ function createNextRound() {
 function finishRound(round, point, now = Date.now()) {
   const tx = db.transaction(() => {
     for (const bet of statements.activeBets.all(round.id)) {
-      db.prepare("UPDATE bets SET status='LOST' WHERE id=? AND status='ACTIVE'").run(bet.id);
+      const settled = db.prepare("UPDATE bets SET status='LOST' WHERE id=? AND status='ACTIVE'").run(bet.id);
+      if (settled.changes) {
+        db.prepare("UPDATE game_settings SET value=value+? WHERE key='reserve_milli'").run(bet.stake_milli);
+      }
     }
     statements.setCrashed.run(point, now, round.id);
   });
@@ -231,19 +237,25 @@ function overview() {
   const rounds = db.prepare('SELECT COUNT(*) AS total FROM rounds').get();
   const issued = db.prepare("SELECT value FROM game_settings WHERE key='total_issued_milli'").get().value;
   const reserve = statements.getReserve.get().value;
-  const committed = reservedPayoutMilli();
+  const committed = reservedProfitMilli();
   const usersBalance = db.prepare('SELECT COALESCE(SUM(credits_milli),0) AS total FROM users').get().total;
+  const escrow = db.prepare("SELECT COALESCE(SUM(stake_milli),0) AS total FROM bets WHERE status='ACTIVE'").get().total;
+  const programProfit = db.prepare(`SELECT COALESCE(SUM(CASE
+    WHEN status='LOST' THEN stake_milli
+    WHEN status='CASHED_OUT' THEN stake_milli-payout_milli
+    ELSE 0 END),0) AS total FROM bets`).get().total;
   return {
     users,
     rounds,
     credits: { total: usersBalance / config.creditsScale },
     reserve: reserve / config.creditsScale,
+    programProfit: programProfit / config.creditsScale,
     reservedLiability: committed / config.creditsScale,
     availableReserve: Math.max(0, reserve - committed) / config.creditsScale,
     totalIssued: issued / config.creditsScale,
-    integrityOk: usersBalance + reserve === issued,
+    integrityOk: usersBalance + reserve + escrow === issued,
     recent: history(10),
     game: { pausedByAdmin: gamePaused || pauseRequested, state: getState()?.state || 'BETTING' }
   };
 }
-module.exports = { start, stop, getState, bet, cashout, history, setAdminPause, overview, reservedPayoutMilli, config };
+module.exports = { start, stop, getState, bet, cashout, history, setAdminPause, overview, reservedProfitMilli, config };

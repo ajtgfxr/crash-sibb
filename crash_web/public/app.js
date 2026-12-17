@@ -1,6 +1,7 @@
 const $ = s => document.querySelector(s);
 const audio = window.crashAudio;
-const GROWTH_RATE = 0.14, MIN_BET = 5, MAX_BET = 5000, MAX_MULTIPLIER = 25, RING = 175.93;
+let GROWTH_RATE = 0.14, MIN_BET = 5, MAX_BET = 5000, MAX_MULTIPLIER = 25;
+const RING = 175.93;
 const state = { user:null, round:null, roundKey:'', offset:0, polledAt:0, toastTimer:null, lossRound:null, betBusy:false, cashBusy:false, offline:false, authMode:'login' };
 
 // localStorage can throw in private mode; the game must keep running.
@@ -42,13 +43,25 @@ const ERRORS_AR={'Please sign in':'سجّل الدخول أولًا','Betting is
   'You already placed a bet this round':'راهنت بالفعل في هذه الجولة','Too late — the plane has crashed':'متأخر، الطائرة تحطمت','No active bet to cash out':'لا يوجد رهان تسحبه','The round is not flying':'الطائرة ليست في الجو',
   'Bet must be between 5 and 5,000 demo credits (up to 3 decimal places)':'الرهان من 5 إلى 5,000 نقطة','Auto cash-out value is outside the allowed range':'السحب التلقائي من 1.01 إلى 25',
   'That username is already in use':'اسم المستخدم مستخدم بالفعل','Incorrect login details or account unavailable':'بيانات الدخول غلط أو الحساب موقوف',
-  'Too many requests. Please wait and try again.':'طلبات كتير، استنى شوية وحاول تاني','Username must be 3–20 letters, numbers or _. Password must be 10–128 characters.':'اسم المستخدم 3–20 حرف إنجليزي أو رقم أو _ ، وكلمة المرور 10 أحرف على الأقل'};
+  'Too many requests. Please wait and try again.':'طلبات كتير، استنى شوية وحاول تاني','Username must be 3–20 letters, numbers or _. Password must be 10–128 characters.':'اسم المستخدم 3–20 حرف إنجليزي أو رقم أو _ ، وكلمة المرور 10 أحرف على الأقل',
+  'Account unavailable':'الحساب غير متاح حاليًا','The virtual reserve cannot fund a new demo account right now':'الخزنة الافتراضية لا تكفي لإنشاء حساب جديد حاليًا',
+  'The virtual reserve cannot cover all maximum demo payouts right now':'الخزنة الافتراضية لا تكفي لتغطية جميع العوائد القصوى حاليًا',
+  'The uncommitted virtual reserve does not have enough demo credits':'الرصيد المتاح في الخزنة لا يكفي لهذا الإجراء',
+  'Virtual reserve integrity check failed; payout was not changed':'حدث اختلاف في سلامة الخزنة؛ لم يتم تغيير الرصيد'};
 async function api(url, options={}) {
   const controller = new AbortController(), timer = setTimeout(()=>controller.abort(), 10000);
   try{
     const response = await fetch(url,{credentials:'same-origin',headers:{'Content-Type':'application/json'},signal:controller.signal,...options});
     const data = await response.json().catch(()=>({error:'Unexpected server response'}));
-    if(!response.ok) throw new Error((lang==='ar'&&ERRORS_AR[data.error])||data.error||`Request failed (${response.status})`);
+    if(!response.ok){
+      let message=data.error||`Request failed (${response.status})`;
+      if(lang==='ar'){
+        message=ERRORS_AR[message]||message;
+        const betRange=String(data.error||'').match(/^Bet must be between ([0-9.]+) and ([0-9,]+) demo credits/);
+        if(betRange)message=`قيمة الرهان يجب أن تكون بين ${betRange[1]} و${betRange[2]} نقطة (حتى 3 أرقام عشرية)`;
+      }
+      throw new Error(message);
+    }
     return data;
   } finally { clearTimeout(timer); }
 }
@@ -149,7 +162,9 @@ function drawStage(){
 }
 // Height of a multiplier on the stage, in percent from the bottom (log scale).
 function height(v){return 18+Math.log(Math.max(1,v))/Math.log(MAX_MULTIPLIER)*62;}
-$('#guides').innerHTML=[2,3,5,10,25].map(v=>`<div class="guide" style="bottom:${height(v).toFixed(2)}%"><span>${v}x</span></div>`).join('');
+function renderGuides(){
+  $('#guides').innerHTML=[2,3,5,10,25].filter(v=>v<=MAX_MULTIPLIER).map(v=>`<div class="guide" style="bottom:${height(v).toFixed(2)}%"><span>${v}x</span></div>`).join('');
+}
 function winPop(amount,x){
   const el=$('#winPop');el.innerHTML=`<b>${t('won')} +${money(amount)}</b><span dir="ltr">${Number(x).toFixed(2)}×</span>`;
   el.classList.add('show');clearTimeout(state.winTimer);state.winTimer=setTimeout(()=>el.classList.remove('show'),1800);
@@ -237,10 +252,23 @@ async function showAccount(){
 function setLanguage(next){
   lang=next;store.set('crashlab.lang',lang);
   document.documentElement.lang=lang;document.documentElement.dir=lang==='ar'?'rtl':'ltr';
+  document.documentElement.dataset.lang=lang;
   document.querySelectorAll('[data-i]').forEach(el=>el.textContent=t(el.dataset.i));
   $('#langToggle').textContent=lang==='ar'?'English':'العربية';
+  $('#langToggle').setAttribute('aria-label',lang==='ar'?'Switch language to English':'تغيير اللغة إلى العربية');
   $('#autoCashout').placeholder=t('autoOff');
   setAuthMode(state.authMode);renderUser();renderControls();renderBets();
+}
+async function loadClientConfig(){
+  const cfg=await api('/api/config');
+  const number=(value,fallback,min,max)=>Number.isFinite(Number(value))&&Number(value)>=min&&Number(value)<=max?Number(value):fallback;
+  MIN_BET=number(cfg.minBet,MIN_BET,0.001,1000000);
+  MAX_BET=number(cfg.maxBet,MAX_BET,MIN_BET,100000000);
+  MAX_MULTIPLIER=number(cfg.maxMultiplier,MAX_MULTIPLIER,1,1000);
+  GROWTH_RATE=number(cfg.growthRate,GROWTH_RATE,0.001,10);
+  $('#stake').min=String(MIN_BET);$('#stake').max=String(MAX_BET);
+  $('#autoCashout').max=String(MAX_MULTIPLIER);
+  renderGuides();renderPreview();
 }
 const updateAudioButton=()=>$('#soundToggle').setAttribute('aria-pressed',String(audio?.enabled!==false));
 function setMotion(on){document.documentElement.classList.toggle('reduced-motion',on);$('#motionToggle').setAttribute('aria-pressed',String(on));}
@@ -279,4 +307,8 @@ document.addEventListener('keydown',e=>{
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&state.pollTimer){clearTimeout(state.pollTimer);state.pollTimer=null;poll();}});
 setMotion(store.get('crashlab.reducedMotion')==='on');
 updateAudioButton();setLanguage(lang);
-refreshMe().catch(()=>{});poll();frame();
+async function bootstrap(){
+  try{await loadClientConfig();}catch(error){console.warn('Using safe local game settings:',error.message);renderGuides();}
+  refreshMe().catch(()=>{});poll();frame();
+}
+bootstrap();
