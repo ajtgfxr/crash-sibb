@@ -1,5 +1,5 @@
 const CREDITS_SCALE = 1000;
-const RETURN_RATE = 1000;
+const RETURN_RATE = 0.70;
 const GROWTH_RATE = 0.14;
 const MAX_MULTIPLIER = 25;
 
