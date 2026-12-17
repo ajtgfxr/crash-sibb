@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Crash Simulator — Game</title>
+  <link rel="stylesheet" href="/css/theme.css" />
+</head>
+<body>
+  <div class="game-root">
+    <div class="game-header">
+      <span class="title" id="header-name">—</span>
+      <span class="accent title flex-1 text-right" id="balance">—</span>
+      <a class="btn btn-sm hidden" id="admin-btn" href="/admin.html" data-i18n="admin_panel">Admin Panel</a>
+      <button class="btn btn-sm" id="sound-btn" type="button" data-i18n="sound">Sound</button>
+      <button class="btn btn-sm" id="motion-btn" type="button" data-i18n="reduced_motion">Reduced Motion</button>
+      <button class="btn btn-sm" id="lang-btn" type="button">lang</button>
+      <button class="btn btn-sm" id="logout-btn" type="button" data-i18n="logout">Logout</button>
+    </div>
+
+    <div class="game-main">
+      <div class="game-left">
+        <div class="flight-panel card" style="padding:0; overflow:hidden;">
+          <div class="flight-status muted" id="status">—</div>
+          <canvas id="flight-canvas"></canvas>
+          <div class="flight-timer" id="timer"></div>
+        </div>
+
+        <div class="card flex-col gap-10">
+          <div class="bet-row">
+            <input class="input" id="bet-input" type="text" inputmode="decimal" value="100.00" data-i18n-placeholder="bet_amount" />
+            <button class="btn" id="bet-min" type="button" data-i18n="min">Min</button>
+            <button class="btn" id="bet-half" type="button" data-i18n="half">½</button>
+            <button class="btn" id="bet-double" type="button" data-i18n="double">2×</button>
+            <button class="btn" id="bet-max" type="button" data-i18n="max">Max</button>
+          </div>
+          <div class="bet-row items-center">
+            <span class="label" data-i18n="auto_cashout">Auto cash-out at</span>
+            <input class="input" id="auto-input" type="text" inputmode="decimal" data-i18n-placeholder="off_example" placeholder="off (e.g. 2.50)" style="max-width:140px" />
+            <button class="btn btn-sm auto-preset" data-v="1.5" type="button">1.5x</button>
+            <button class="btn btn-sm auto-preset" data-v="2" type="button">2x</button>
+            <button class="btn btn-sm auto-preset" data-v="3" type="button">3x</button>
+            <button class="btn btn-sm auto-preset" data-v="5" type="button">5x</button>
+          </div>
+          <div class="action-row">
+            <button class="btn btn-success" id="bet-btn" type="button" data-i18n="place_bet">Place Bet</button>
+            <button class="btn btn-calm" id="cashout-btn" type="button" disabled data-i18n="cash_out">Cash Out</button>
+          </div>
+          <div class="msg muted" id="msg"></div>
+        </div>
+      </div>
+
+      <div class="game-right card flex-col gap-8">
+        <div class="title h3 text-center" id="live-title" data-i18n="live_bets">Live Bets</div>
+        <div class="text-center" id="round-bets"></div>
+        <div class="text-center muted" id="round-returned"></div>
+        <div class="live-list" id="live-list"></div>
+      </div>
+    </div>
+  </div>
+  <script type="module" src="/js/game.js"></script>
+</body>
+</html>
