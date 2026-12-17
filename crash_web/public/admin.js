@@ -11,6 +11,7 @@ let pausedByAdmin = false;
 let latestReport = null;
 let currentPlayer = null;
 let currentCreditName = '';
+let creditRequestId = null;
 let toastTimer = null;
 
 const TEXT = {
@@ -205,13 +206,20 @@ $('#userRows').addEventListener('click', async event => {
   }
 });
 
+$('#creditAmount').addEventListener('input', () => { creditRequestId = null; });
+$('#creditReason').addEventListener('input', () => { creditRequestId = null; });
 $('#creditForm').addEventListener('submit', async event => {
   event.preventDefault();
   const submit = $('#creditForm button[type="submit"]');
   submit.disabled = true;
   $('#creditMessage').textContent = '';
   try {
-    await api(`/api/admin/users/${$('#targetId').value}/credits`, {method:'POST', body:JSON.stringify({amount:Number($('#creditAmount').value),reason:$('#creditReason').value})});
+    creditRequestId ||= (crypto.randomUUID ? crypto.randomUUID() :
+      Array.from(crypto.getRandomValues(new Uint8Array(16)), value => value.toString(16).padStart(2,'0')).join(''));
+    await api(`/api/admin/users/${$('#targetId').value}/credits`, {method:'POST', body:JSON.stringify({
+      amount:Number($('#creditAmount').value),reason:$('#creditReason').value,requestId:creditRequestId
+    })});
+    creditRequestId = null;
     $('#creditModal').classList.add('hidden');
     await Promise.all([loadUsers(), loadOverview(), loadAudit()]);
     toast(t('creditsAdjusted'));

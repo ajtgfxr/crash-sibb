@@ -63,19 +63,21 @@ function sessionMiddleware(req, res, next) {
   next();
 }
 app.use(sessionMiddleware);
+app.use('/api/admin', actionLimiter);
 
 // Reject cross-origin state-changing requests when browser origin metadata is present.
 app.use('/api', (req, res, next) => {
+  res.set('Cache-Control', 'no-store');
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
+  const origin = req.get('origin');
+  if (!origin) return res.status(403).json({ error: 'Origin header required' });
   const expectedHost = String(req.get('host') || '').toLowerCase();
-  for (const candidate of [req.get('origin'), req.get('referer')].filter(Boolean)) {
-    try {
-      if (new URL(candidate).host.toLowerCase() !== expectedHost) {
-        return res.status(403).json({ error: 'Cross-origin request blocked' });
-      }
-    } catch { return res.status(403).json({ error: 'Invalid request origin' }); }
-    if (req.get('origin')) break;
-  }
+  try {
+    const parsed = new URL(origin);
+    if (parsed.host.toLowerCase() !== expectedHost || !['http:', 'https:'].includes(parsed.protocol)) {
+      return res.status(403).json({ error: 'Cross-origin request blocked' });
+    }
+  } catch { return res.status(403).json({ error: 'Invalid request origin' }); }
   next();
 });
 
@@ -83,16 +85,16 @@ const requireAuth = (req, res, next) => req.user ? next() : res.status(401).json
 const requireAdmin = (req, res, next) => req.user?.role === 'admin' ? next() : res.status(403).json({ error: 'Admin access required' });
 const usernameOk = s => typeof s === 'string' && /^[A-Za-z0-9_]{3,20}$/.test(s);
 const publicUser = u => ({
-  id: u.id, username: u.username, role: u.role,
+  username: u.username, displayId: u.display_id, role: u.role,
   credits: Number(u.credits_milli || 0) / CREDITS_SCALE,
   mustChangePassword: !!u.must_change_pw
 });
 function displayId() {
-  for (let attempt = 0; attempt < 30; attempt++) {
-    const id = `${crypto.randomInt(100, 1000)}••••${crypto.randomInt(100, 1000)}`;
+  for (let attempt = 0; attempt < 50; attempt++) {
+    const id = `CL-${crypto.randomBytes(8).toString('hex').toUpperCase()}`;
     if (!db.prepare('SELECT 1 FROM users WHERE display_id=?').get(id)) return id;
   }
-  return crypto.randomBytes(6).toString('hex');
+  throw new Error('Could not allocate a unique account ID');
 }
 function signedMilli(value) {
   const n = typeof value === 'string' && value.trim() !== '' ? Number(value) : value;
@@ -109,7 +111,7 @@ app.get('/api/config', (_req, res) => res.json({
 }));
 app.post('/api/auth/register', authLimiter, async (req, res) => {
   const { username, password } = req.body || {};
-  if (!usernameOk(username) || typeof password !== 'string' || password.length < 10 || password.length > 72) {
+  if (!usernameOk(username) || typeof password !== 'string' || password.length < 10 || password.length > 72 || Buffer.byteLength(password, 'utf8') > 72) {
     return res.status(400).json({ error: 'Username must be 3–20 letters, numbers or _. Password must be 10–72 characters.' });
   }
   try {
@@ -120,7 +122,7 @@ app.post('/api/auth/register', authLimiter, async (req, res) => {
       db.prepare("UPDATE game_settings SET value=value+? WHERE key='total_issued_milli'").run(config.startingCreditsMilli);
       db.prepare('INSERT INTO credit_ledger(user_id,amount_milli,reason) VALUES(?,?,?)')
         .run(result.lastInsertRowid, config.startingCreditsMilli, 'WELCOME_DEMO_CREDITS');
-      return db.prepare('SELECT id,username,role,credits_milli FROM users WHERE id=?').get(result.lastInsertRowid);
+      return db.prepare('SELECT id,username,display_id,role,credits_milli FROM users WHERE id=?').get(result.lastInsertRowid);
     });
     const user = create();
     req.login(user);
@@ -132,9 +134,18 @@ app.post('/api/auth/register', authLimiter, async (req, res) => {
     res.status(500).json({ error: 'Could not create this account' });
   }
 });
+app.post('/api/auth/quick-preview', authLimiter, (_req, res) => {
+  // Generate credentials securely; the account is created only after confirmation.
+  res.json({
+    credentials: {
+      username: `P${crypto.randomBytes(9).toString('hex').toUpperCase()}`,
+      password: crypto.randomBytes(16).toString('hex').toUpperCase()
+    }
+  });
+});
 app.post('/api/auth/login', authLimiter, async (req, res) => {
   const { username, password } = req.body || {};
-  if (typeof username !== 'string' || typeof password !== 'string' || username.length > 20 || password.length > 72) {
+  if (typeof username !== 'string' || typeof password !== 'string' || username.length > 20 || password.length > 72 || Buffer.byteLength(password, 'utf8') > 72) {
     return res.status(400).json({ error: 'Enter your username and password' });
   }
   const user = db.prepare('SELECT * FROM users WHERE username=? COLLATE NOCASE').get(username);
@@ -163,14 +174,14 @@ app.post('/api/game/cashout', requireAuth, actionLimiter, (req, res) => {
   catch (e) { res.status(400).json({ error: e.message }); }
 });
 app.get('/api/account/summary', requireAuth, (req, res) => {
-  const row = db.prepare('SELECT id,username,credits_milli,created_at FROM users WHERE id=?').get(req.user.id);
+  const row = db.prepare('SELECT id,username,display_id,credits_milli,created_at FROM users WHERE id=?').get(req.user.id);
   const bets = db.prepare(`SELECT COUNT(*) AS rounds,
     SUM(CASE WHEN status='CASHED_OUT' THEN 1 ELSE 0 END) AS wins,
     COALESCE(SUM(payout_milli-stake_milli),0) AS net_milli FROM bets WHERE user_id=?`).get(req.user.id);
   const ledger = db.prepare('SELECT amount_milli,reason,created_at FROM credit_ledger WHERE user_id=? ORDER BY id DESC LIMIT 20').all(req.user.id)
     .map(x => ({ amount: x.amount_milli / CREDITS_SCALE, reason: x.reason, created_at: x.created_at }));
   res.json({
-    user: { id: row.id, username: row.username, credits: row.credits_milli / CREDITS_SCALE, created_at: row.created_at },
+    user: { username: row.username, displayId: row.display_id, credits: row.credits_milli / CREDITS_SCALE, created_at: row.created_at },
     stats: { rounds: bets.rounds || 0, wins: bets.wins || 0, net: bets.net_milli / CREDITS_SCALE },
     ledger
   });
@@ -187,16 +198,29 @@ app.post('/api/admin/users/:id/credits', requireAuth, requireAdmin, (req, res) =
   const id = Number(req.params.id);
   const amountMilli = signedMilli(req.body?.amount);
   const reason = String(req.body?.reason || '').trim().slice(0, 120);
-  if (!Number.isSafeInteger(id) || !amountMilli || reason.length < 4) {
-    return res.status(400).json({ error: 'Provide a valid adjustment (up to 100,000 credits) and a reason' });
+  const requestId = String(req.body?.requestId || '');
+  if (!Number.isSafeInteger(id) || !amountMilli || reason.length < 4 ||
+      !/^(?:[a-f0-9-]{36}|[a-f0-9]{32})$/i.test(requestId)) {
+    return res.status(400).json({ error: 'Provide a valid adjustment, reason, and request ID' });
   }
   const tx = db.transaction(() => {
+    const previous = db.prepare('SELECT admin_id,target_user_id,amount_milli,reason FROM admin_adjustments WHERE request_id=?').get(requestId);
+    if (previous) {
+      if (previous.admin_id !== req.user.id || previous.target_user_id !== id ||
+          previous.amount_milli !== amountMilli || previous.reason !== reason) {
+        throw new Error('This adjustment request ID has already been used');
+      }
+      const existingUser = db.prepare('SELECT id,username,credits_milli FROM users WHERE id=?').get(id);
+      return { id: existingUser.id, username: existingUser.username, credits: existingUser.credits_milli / CREDITS_SCALE };
+    }
     const target = db.prepare('SELECT id,role,credits_milli FROM users WHERE id=?').get(id);
-    if (!target || target.role === 'admin') throw new Error('Player not found');
+    if (!target || target.role !== 'player') throw new Error('Player not found');
     const newBalance = target.credits_milli + amountMilli;
     if (newBalance < 0) throw new Error('Adjustment would make balance negative');
     const reserve = db.prepare("SELECT value FROM game_settings WHERE key='reserve_milli'").get().value;
     if (amountMilli > 0 && reserve - amountMilli < game.reservedProfitMilli()) throw new Error('The uncommitted virtual reserve does not have enough demo credits');
+    db.prepare('INSERT INTO admin_adjustments(request_id,admin_id,target_user_id,amount_milli,reason) VALUES(?,?,?,?,?)')
+      .run(requestId, req.user.id, id, amountMilli, reason);
     db.prepare('UPDATE users SET credits_milli=? WHERE id=?').run(newBalance, id);
     db.prepare("UPDATE game_settings SET value=value-? WHERE key='reserve_milli'").run(amountMilli);
     db.prepare('INSERT INTO credit_ledger(user_id,amount_milli,reason) VALUES(?,?,?)').run(id, amountMilli, `ADMIN: ${reason}`);
@@ -206,7 +230,10 @@ app.post('/api/admin/users/:id/credits', requireAuth, requireAdmin, (req, res) =
     return { id: updated.id, username: updated.username, credits: updated.credits_milli / CREDITS_SCALE };
   });
   try { res.json({ user: tx() }); }
-  catch (e) { res.status(400).json({ error: e.message }); }
+  catch (e) {
+    const status = /already been used/i.test(e.message) ? 409 : 400;
+    res.status(status).json({ error: e.message });
+  }
 });
 app.post('/api/admin/users/:id/status', requireAuth, requireAdmin, (req, res) => {
   const id = Number(req.params.id);

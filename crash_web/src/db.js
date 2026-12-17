@@ -27,6 +27,38 @@ addColumn('bets', 'stake_milli', 'INTEGER NOT NULL DEFAULT 1');
 addColumn('bets', 'payout_milli', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('credit_ledger', 'amount_milli', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('sessions', 'sid_hash', 'TEXT');
+
+db.exec(`
+  CREATE TRIGGER IF NOT EXISTS immutable_credit_ledger_update
+  BEFORE UPDATE ON credit_ledger
+  BEGIN SELECT RAISE(ABORT, 'Credit ledger is append-only'); END;
+  CREATE TRIGGER IF NOT EXISTS immutable_credit_ledger_delete
+  BEFORE DELETE ON credit_ledger
+  BEGIN SELECT RAISE(ABORT, 'Credit ledger is append-only'); END;
+  CREATE TRIGGER IF NOT EXISTS immutable_admin_audit_update
+  BEFORE UPDATE ON admin_audit
+  BEGIN SELECT RAISE(ABORT, 'Administrative audit is append-only'); END;
+  CREATE TRIGGER IF NOT EXISTS immutable_admin_audit_delete
+  BEFORE DELETE ON admin_audit
+  BEGIN SELECT RAISE(ABORT, 'Administrative audit is append-only'); END;
+  CREATE TRIGGER IF NOT EXISTS immutable_admin_adjustments_update
+  BEFORE UPDATE ON admin_adjustments
+  BEGIN SELECT RAISE(ABORT, 'Administrative adjustments are append-only'); END;
+  CREATE TRIGGER IF NOT EXISTS immutable_admin_adjustments_delete
+  BEFORE DELETE ON admin_adjustments
+  BEGIN SELECT RAISE(ABORT, 'Administrative adjustments are append-only'); END;
+  CREATE TRIGGER IF NOT EXISTS immutable_bet_terms
+  BEFORE UPDATE OF round_id, user_id, stake_milli, auto_cashout ON bets
+  BEGIN SELECT RAISE(ABORT, 'Bet terms are immutable'); END;
+  CREATE TRIGGER IF NOT EXISTS valid_bet_transition
+  BEFORE UPDATE OF status ON bets
+  WHEN OLD.status != 'ACTIVE' OR NEW.status NOT IN ('CASHED_OUT', 'LOST')
+  BEGIN SELECT RAISE(ABORT, 'Invalid bet state transition'); END;
+  CREATE TRIGGER IF NOT EXISTS immutable_settlement_fields
+  BEFORE UPDATE OF payout_milli, cashout_multiplier ON bets
+  WHEN OLD.status != 'ACTIVE' OR NEW.status != 'CASHED_OUT'
+  BEGIN SELECT RAISE(ABORT, 'Settlement fields can only be set during cash-out'); END;
+`);
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_sessions_sid_hash ON sessions(sid_hash) WHERE sid_hash IS NOT NULL');
 
 const userCols = columns('users');
@@ -42,11 +74,10 @@ if (ledgerCols.has('amount')) db.exec('UPDATE credit_ledger SET amount_milli = a
 
 function newDisplayId() {
   for (let attempt = 0; attempt < 50; attempt++) {
-    const part = () => String(crypto.randomInt(100, 1000));
-    const id = `${part()}••••${part()}`;
+    const id = `CL-${crypto.randomBytes(8).toString('hex').toUpperCase()}`;
     if (!db.prepare('SELECT 1 FROM users WHERE display_id=?').get(id)) return id;
   }
-  return crypto.randomBytes(6).toString('hex');
+  throw new Error('Could not allocate a unique account ID');
 }
 for (const user of db.prepare('SELECT id FROM users WHERE display_id IS NULL OR display_id = \'\'').all()) {
   db.prepare('UPDATE users SET display_id=? WHERE id=?').run(newDisplayId(), user.id);

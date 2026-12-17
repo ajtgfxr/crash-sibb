@@ -10,10 +10,6 @@ function number(name, fallback, min, max) {
   return value;
 }
 
-const sessionSecret = process.env.SESSION_SECRET || 'development-only-change-this-secret-before-deploying';
-if (process.env.NODE_ENV === 'production' && sessionSecret.length < 32) {
-  throw new Error('SESSION_SECRET must contain at least 32 characters in production');
-}
 const startingCredits = number('STARTING_CREDITS', 5000, 0.001, 100000000);
 const minBet = number('MIN_BET', 5, 0.001, 1000000);
 const maxBet = number('MAX_BET', 5000, 0.001, 100000000);
@@ -26,7 +22,6 @@ const returnRate = process.env.RETURN_RATE !== undefined
 
 module.exports = {
   port: number('PORT', 3000, 1, 65535),
-  sessionSecret,
   dbFile: path.resolve(process.env.DB_FILE || './data/crash-simulator.sqlite'),
   creditsScale: CREDITS_SCALE,
   startingCredits,

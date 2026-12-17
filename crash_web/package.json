@@ -18,7 +18,9 @@
     "cf:deploy": "wrangler deploy",
     "cf:tail": "wrangler tail"
   },
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=22.19.0"
+  },
   "dependencies": {
     "bcryptjs": "^2.4.3",
     "better-sqlite3": "^11.8.1",

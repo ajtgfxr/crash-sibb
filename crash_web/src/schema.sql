@@ -57,6 +57,16 @@ CREATE TABLE IF NOT EXISTS game_settings (
   value INTEGER NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS admin_adjustments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  request_id TEXT NOT NULL UNIQUE,
+  admin_id INTEGER NOT NULL REFERENCES users(id),
+  target_user_id INTEGER NOT NULL REFERENCES users(id),
+  amount_milli INTEGER NOT NULL CHECK(amount_milli != 0),
+  reason TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
 CREATE TABLE IF NOT EXISTS sessions (
   sid TEXT PRIMARY KEY,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -67,3 +77,4 @@ CREATE INDEX IF NOT EXISTS idx_bets_round ON bets(round_id);
 CREATE INDEX IF NOT EXISTS idx_bets_user ON bets(user_id);
 CREATE INDEX IF NOT EXISTS idx_rounds_started ON rounds(started_at DESC);
 CREATE INDEX IF NOT EXISTS idx_ledger_user ON credit_ledger(user_id, id DESC);
+

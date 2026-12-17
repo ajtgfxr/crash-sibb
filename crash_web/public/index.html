@@ -115,6 +115,22 @@
         <button class="act act-bet" type="submit" id="authSubmit">Sign in</button>
         <p id="authMessage" class="form-message" role="alert"></p>
       </form>
+      <button id="quickAccountBtn" class="act" type="button">إنشاء حساب تلقائي والدخول</button>
+      <p class="hint" data-i="quickAccountHint">ينشئ حسابًا تجريبيًا جديدًا ويعرض بيانات الدخول مرة واحدة.</p>
+    </div>
+  </div>
+
+  <div id="quickAccountModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="quickAccountTitle">
+    <div class="modal-card">
+      <h2 id="quickAccountTitle" data-i="accountReady">حسابك جاهز</h2>
+      <p class="hint" data-i="saveCredentials">احفظ بيانات الدخول الآن؛ كلمة المرور لن تظهر مرة أخرى.</p>
+      <div class="account-details credential-details">
+        <p><span data-i="loginIdLabel">معرّف الدخول</span><b id="quickLoginId" dir="ltr"></b></p>
+        <p><span data-i="passwordLabel">كلمة المرور</span><b id="quickPassword" dir="ltr"></b></p>
+      </div>
+      <button id="copyQuickCredentials" class="act" type="button" data-i="copyCredentials">نسخ بيانات الدخول</button>
+      <p id="quickAccountMessage" class="form-message" role="alert"></p>
+      <button id="quickAccountConfirm" class="act act-bet" type="button" data-i="confirmAndPlay">تمام، دخول والعب</button>
     </div>
   </div>
 

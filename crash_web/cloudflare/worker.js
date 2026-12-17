@@ -6,6 +6,7 @@ const MAX_BET_MILLI = 5000000;
 const MAX_MULTIPLIER = 25;
 const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
 const encoder = new TextEncoder();
+const DUMMY_PASSWORD_HASH = 'pbkdf2-sha256$100000$AAAAAAAAAAAAAAAAAAAAAA==$2JZsfdggJcNY/1o2Vwl08WwrjEsDxVbvLutwDavctwY=';
 const securityHeaders = {
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'DENY',
@@ -69,11 +70,11 @@ async function parseBody(request) {
   if (length > 16 * 1024) fail('Request body is too large', 413);
   try { return await request.json(); } catch { fail('Invalid JSON request body', 400); }
 }
-async function rateLimit(request, env, category, max, windowMs) {
+async function rateLimit(request, env, category, max, windowMs, identity = '') {
   const now = Date.now();
   const windowStart = Math.floor(now / windowMs) * windowMs;
   const ip = request.headers.get('cf-connecting-ip') || 'unknown';
-  const bucketHash = await sha256(`${category}:${ip}`);
+  const bucketHash = await sha256(`${category}:${ip}:${String(identity).slice(0, 128).toLowerCase()}`);
   if (Math.random() < 0.02) await statement(env.DB, 'DELETE FROM api_rate_limits WHERE window_started_at < ?', [now - 24 * 60 * 60 * 1000]).run();
   const row = await first(env.DB, `INSERT INTO api_rate_limits(bucket_hash, window_started_at, request_count)
     VALUES(?, ?, 1) ON CONFLICT(bucket_hash, window_started_at)
@@ -96,7 +97,43 @@ async function getUser(request, env) {
 const requireAuth = user => { if (!user) fail('Please sign in', 401); };
 const requireAdmin = user => { requireAuth(user); if (user.role !== 'admin') fail('Admin access required', 403); };
 function publicUser(user) {
-  return { id: Number(user.id), username: user.username, role: user.role, credits: Number(user.credits_milli || 0) / SCALE, mustChangePassword: false };
+  return {
+    username: user.username,
+    displayId: user.display_id,
+    role: user.role,
+    credits: Number(user.credits_milli || 0) / SCALE,
+    mustChangePassword: false
+  };
+}
+function makeDisplayId() {
+  // 64 bits of CSPRNG entropy; the ID is public, but must be hard to enumerate.
+  return `CL-${randomHex(8)}`;
+}
+function makeQuickCredentials() {
+  return {
+    username: `P${randomHex(9)}`,
+    password: randomHex(16)
+  };
+}
+async function insertPlayer(env, username, password, preferredDisplayId = null) {
+  // Unique-index collisions are extraordinarily unlikely, but handle them safely.
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const displayId = attempt === 0 && preferredDisplayId ? preferredDisplayId : makeDisplayId();
+    try {
+      await statement(env.DB,
+        "INSERT INTO users(username, display_id, password_hash, role, credits_milli) VALUES(?, ?, ?, 'player', 0)",
+        [username, displayId, await hashPassword(password)]).run();
+      return displayId;
+    } catch (error) {
+      const message = String(error?.message || error);
+      if (/display_id/i.test(message) && /unique/i.test(message)) continue;
+      if (/username/i.test(message) && /unique/i.test(message)) fail('That username is already in use', 409);
+      if (/unique|already exists/i.test(message)) fail('That username is already in use', 409);
+      if (/virtual reserve/i.test(message)) fail('The virtual reserve cannot fund a new demo account right now', 400);
+      throw error;
+    }
+  }
+  fail('Could not allocate a unique account ID. Please try again.', 503);
 }
 function sessionCookie(request, sid, maxAge = SESSION_MS / 1000) {
   const secure = new URL(request.url).protocol === 'https:' ? '; Secure' : '';
@@ -185,18 +222,22 @@ async function register(request, env) {
   if (typeof username !== 'string' || !/^[A-Za-z0-9_]{3,20}$/.test(username) || typeof password !== 'string' || password.length < 10 || password.length > 128) {
     fail('Username must be 3–20 letters, numbers or _. Password must be 10–128 characters.', 400);
   }
-  const displayId = `${100 + Math.floor(Math.random() * 900)}••••${100 + Math.floor(Math.random() * 900)}`;
-  try {
-    await statement(env.DB, 'INSERT INTO users(username, display_id, password_hash, role, credits_milli) VALUES(?, ?, ?, \'player\', 0)',
-      [username, displayId, await hashPassword(password)]).run();
-  } catch (error) {
-    if (/unique|already exists/i.test(String(error?.message || error))) fail('That username is already in use', 409);
-    if (/virtual reserve/i.test(String(error?.message || error))) fail('The virtual reserve cannot fund a new demo account right now', 400);
-    throw error;
-  }
+  await insertPlayer(env, username, password);
   const user = await first(env.DB, 'SELECT * FROM users WHERE username = ? COLLATE NOCASE', [username]);
   const sid = await createSession(env, user.id);
   return json({ user: publicUser(user) }, 201, { 'Set-Cookie': sessionCookie(request, sid) });
+}
+
+async function quickPreview(request, env) {
+  await rateLimit(request, env, 'auth', 20, 15 * 60 * 1000);
+  // Credentials are generated server-side but are not persisted until the user confirms.
+  const credentials = makeQuickCredentials();
+  return json({
+    credentials: {
+      username: credentials.username,
+      password: credentials.password
+    }
+  });
 }
 
 async function login(request, env) {
@@ -204,8 +245,11 @@ async function login(request, env) {
   const body = await parseBody(request);
   const { username, password } = body || {};
   if (typeof username !== 'string' || typeof password !== 'string' || username.length > 20 || password.length > 128) fail('Enter your username and password', 400);
+  await rateLimit(request, env, 'auth-account', 10, 15 * 60 * 1000, username);
   const user = await first(env.DB, 'SELECT * FROM users WHERE username = ? COLLATE NOCASE', [username]);
-  if (!user || !user.is_active || !await verifyPassword(password, user.password_hash)) fail('Incorrect login details or account unavailable', 401);
+  // Verify a fixed dummy hash for unknown users to reduce username-enumeration timing signals.
+  const validPassword = await verifyPassword(password, user?.password_hash || DUMMY_PASSWORD_HASH);
+  if (!user || !user.is_active || !validPassword) fail('Incorrect login details or account unavailable', 401);
   const sid = await createSession(env, user.id);
   return json({ user: publicUser(user) }, 200, { 'Set-Cookie': sessionCookie(request, sid) });
 }
@@ -303,7 +347,7 @@ async function cashout(request, env, user) {
 async function accountSummary(env, user) {
   requireAuth(user);
   const [accountRes, statsRes, ledgerRes] = await env.DB.batch([
-    statement(env.DB, 'SELECT id, username, credits_milli, created_at FROM users WHERE id = ?', [user.id]),
+    statement(env.DB, 'SELECT id, username, display_id, credits_milli, created_at FROM users WHERE id = ?', [user.id]),
     statement(env.DB, `SELECT COUNT(*) AS rounds,
       SUM(CASE WHEN status = 'CASHED_OUT' THEN 1 ELSE 0 END) AS wins,
       COALESCE(SUM(payout_milli - stake_milli), 0) AS net_milli FROM bets WHERE user_id = ?`, [user.id]),
@@ -312,7 +356,7 @@ async function accountSummary(env, user) {
   ]);
   const account = accountRes.results[0], stats = statsRes.results[0], ledger = ledgerRes.results || [];
   return json({
-    user: { id: Number(account.id), username: account.username, credits: Number(account.credits_milli) / SCALE, created_at: account.created_at },
+    user: { username: account.username, displayId: account.display_id, credits: Number(account.credits_milli) / SCALE, created_at: account.created_at },
     stats: { rounds: Number(stats.rounds || 0), wins: Number(stats.wins || 0), net: Number(stats.net_milli) / SCALE }, ledger
   });
 }
@@ -402,8 +446,13 @@ async function routeApi(request, env) {
   }
   if (path === '/api/game/history' && method === 'GET') return json({ rounds: await cachedHistory(env, url.searchParams.get('limit')) });
   const user = await getUser(request, env);
+  if (path.startsWith('/api/admin/')) {
+    requireAdmin(user);
+    await rateLimit(request, env, 'admin-api', 120, 60 * 1000);
+  }
   if (path === '/api/health' && method === 'GET') return json({ ok: true, service: 'crash-simulator-cloudflare', mode: 'virtual-credits-only' });
   if (path === '/api/auth/register' && method === 'POST') return register(request, env);
+  if (path === '/api/auth/quick-preview' && method === 'POST') return quickPreview(request, env);
   if (path === '/api/auth/login' && method === 'POST') return login(request, env);
   if (path === '/api/auth/logout' && method === 'POST') {
     const sid = cookieValue(request, 'crash_sid');
@@ -432,12 +481,28 @@ async function routeApi(request, env) {
     const id = Number(creditMatch[1]);
     const amountMilli = signedMilli(body?.amount);
     const reason = String(body?.reason || '').trim().slice(0, 120);
-    if (!Number.isSafeInteger(id) || !amountMilli || reason.length < 4) fail('Provide a valid adjustment (up to 100,000 credits) and a reason');
+    const requestId = String(body?.requestId || '');
+    if (!Number.isSafeInteger(id) || !amountMilli || reason.length < 4 ||
+        !/^(?:[a-f0-9-]{36}|[a-f0-9]{32})$/i.test(requestId)) {
+      fail('Provide a valid adjustment, reason, and request ID');
+    }
     const target = await first(env.DB, 'SELECT id, role FROM users WHERE id = ?', [id]);
     if (!target || target.role !== 'player') fail('Player not found', 404);
     try {
-      const inserted = await statement(env.DB, 'INSERT INTO admin_adjustments(admin_id, target_user_id, amount_milli, reason) VALUES(?, ?, ?, ?) RETURNING id', [user.id, id, amountMilli, reason]).first();
-      if (!inserted) fail('Adjustment was not applied');
+      const inserted = await statement(env.DB,
+        `INSERT OR IGNORE INTO admin_adjustments(admin_id, target_user_id, amount_milli, reason, request_id)
+         VALUES(?, ?, ?, ?, ?) RETURNING id`,
+        [user.id, id, amountMilli, reason, requestId]).first();
+      if (!inserted) {
+        const previous = await first(env.DB,
+          'SELECT admin_id, target_user_id, amount_milli, reason FROM admin_adjustments WHERE request_id = ?',
+          [requestId]);
+        if (!previous || Number(previous.admin_id) !== Number(user.id) ||
+            Number(previous.target_user_id) !== id || Number(previous.amount_milli) !== amountMilli ||
+            previous.reason !== reason) {
+          fail('This adjustment request ID has already been used', 409);
+        }
+      }
     } catch (error) {
       const message = String(error?.message || error);
       if (/Player not found/i.test(message)) fail('Player not found', 404);
@@ -497,14 +562,11 @@ export default {
       try {
         if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method.toUpperCase())) {
           const origin = request.headers.get('origin');
-          const referer = request.headers.get('referer');
-          const source = origin || referer;
-          if (source) {
-            let sourceOrigin;
-            try { sourceOrigin = new URL(source).origin; }
-            catch { fail('Invalid request origin', 403); }
-            if (sourceOrigin !== url.origin) fail('Cross-origin request blocked', 403);
-          }
+          if (!origin) fail('Origin header required', 403);
+          let sourceOrigin;
+          try { sourceOrigin = new URL(origin).origin; }
+          catch { fail('Invalid request origin', 403); }
+          if (sourceOrigin !== url.origin) fail('Cross-origin request blocked', 403);
         }
         return await routeApi(request, env);
       }

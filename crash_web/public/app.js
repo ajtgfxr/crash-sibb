@@ -2,7 +2,7 @@ const $ = s => document.querySelector(s);
 const audio = window.crashAudio;
 let GROWTH_RATE = 0.14, MIN_BET = 5, MAX_BET = 5000, MAX_MULTIPLIER = 25;
 const RING = 175.93;
-const state = { user:null, round:null, roundKey:'', offset:0, polledAt:0, toastTimer:null, lossRound:null, betBusy:false, cashBusy:false, offline:false, authMode:'login' };
+const state = { user:null, round:null, roundKey:'', offset:0, polledAt:0, toastTimer:null, lossRound:null, betBusy:false, cashBusy:false, offline:false, authMode:'login', pendingQuickAccount:null };
 
 // localStorage can throw in private mode; the game must keep running.
 const store = {
@@ -21,7 +21,8 @@ const TEXT = {
     signNote:'Sign in to join the next round. Demo credits have no monetary value.', openNote:'Betting is open. Place one demo bet for this round.',
     flyNote:'Cash out before the flight ends.', waitNote:'Waiting for the next round.', wonNote:'Exited at {x}× — {m} returned.', lostNote:'This flight ended before you exited.',
     noBets:'No bets in this round yet.', playing:'In play', waiting:'Waiting', lost:'Lost', welcome:'Welcome to the demo simulation.', signedOut:'Signed out.', betToast:'Demo bet placed. Good luck.',
-    loading:'Loading account details…', since:'Member since', rounds:'Rounds', wins:'Successful exits', activity:'Demo credit activity', noActivity:'No activity yet', you:'(you)', won:'You won', net:'Your net result', previewStake:'Stake', previewReturn:'Possible return', round:'Round', ready:'Ready' },
+    loading:'Loading account details…', since:'Member since', rounds:'Rounds', wins:'Successful exits', activity:'Demo credit activity', noActivity:'No activity yet', you:'(you)', won:'You won', net:'Your net result', previewStake:'Stake', previewReturn:'Possible return', round:'Round', ready:'Ready',
+     quickAccount:'Create instant demo account', quickAccountHint:'Creates a new demo account and shows its login details once.', accountReady:'Your account is ready', saveCredentials:'Save these login details now. The password will not be shown again.', loginIdLabel:'Login ID', playerIdLabel:'Player ID', passwordLabel:'Password', copyCredentials:'Copy login details', confirmAndPlay:'Okay, enter and play', credentialsCopied:'Login details copied.' },
   ar: { balance:'الرصيد:', sound:'الصوت', motion:'تقليل الحركة', admin:'الإدارة', signIn:'تسجيل الدخول', logout:'خروج', min:'أقل', max:'أقصى',
     autoLabel:'سحب تلقائي عند', cashOut:'اسحب', liveBets:'الرهانات الحالية', totalBets:'إجمالي الرهانات', returned:'المسترد', player:'اللاعب', stake:'الرهان', result:'النتيجة',
     footer:'محاكاة تعليمية بنقاط تجريبية فقط. لا توجد أموال حقيقية أو إيداع أو سحب.', createAccount:'حساب جديد', username:'اسم المستخدم', password:'كلمة المرور',
@@ -31,7 +32,8 @@ const TEXT = {
     signNote:'سجّل الدخول لتشارك في الجولة القادمة. النقاط ليس لها قيمة مالية.', openNote:'الرهان مفتوح. رهان تجريبي واحد في كل جولة.',
     flyNote:'اسحب قبل انتهاء الرحلة.', waitNote:'في انتظار الجولة القادمة.', wonNote:'سحبت عند {x}× — استرددت {m}.', lostNote:'انتهت الرحلة قبل أن تسحب.',
     noBets:'لا توجد رهانات في هذه الجولة.', playing:'في اللعب', waiting:'منتظر', lost:'خسر', welcome:'أهلًا بك في المحاكاة.', signedOut:'تم تسجيل الخروج.', betToast:'تم وضع الرهان. حظ موفق.',
-    loading:'جارٍ تحميل الحساب…', since:'عضو منذ', rounds:'الجولات', wins:'مرات السحب الناجح', activity:'حركة النقاط', noActivity:'لا توجد حركة بعد', you:'(أنت)', won:'كسبت', net:'صافي مكسبك أو خسارتك', previewStake:'الرهان', previewReturn:'العائد المتوقع', round:'الجولة', ready:'جاهز' }
+    loading:'جارٍ تحميل الحساب…', since:'عضو منذ', rounds:'الجولات', wins:'مرات السحب الناجح', activity:'حركة النقاط', noActivity:'لا توجد حركة بعد', you:'(أنت)', won:'كسبت', net:'صافي مكسبك أو خسارتك', previewStake:'الرهان', previewReturn:'العائد المتوقع', round:'الجولة', ready:'جاهز',
+     quickAccount:'إنشاء حساب تجريبي تلقائي', quickAccountHint:'ينشئ حسابًا تجريبيًا جديدًا ويعرض بيانات الدخول مرة واحدة.', accountReady:'حسابك جاهز', saveCredentials:'احفظ بيانات الدخول الآن؛ كلمة المرور لن تظهر مرة أخرى.', loginIdLabel:'معرّف الدخول', playerIdLabel:'رقم اللاعب', passwordLabel:'كلمة المرور', copyCredentials:'نسخ بيانات الدخول', confirmAndPlay:'تمام، دخول والعب', credentialsCopied:'تم نسخ بيانات الدخول.' }
 };
 const t = (key, vars={}) => String(TEXT[lang][key] ?? key).replace(/\{(\w)\}/g, (_,k) => vars[k]);
 const fmtCredits = n => Number(n || 0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:3});
@@ -224,6 +226,68 @@ async function submitAuth(e){
   catch(err){$('#authMessage').textContent=err.message;}
   finally{$('#authSubmit').disabled=false;}
 }
+async function quickCreateAccount(){
+  const button=$('#quickAccountBtn');
+  button.disabled=true;
+  $('#authMessage').textContent='';
+  try{
+    const data=await api('/api/auth/quick-preview',{method:'POST',body:'{}'});
+    state.pendingQuickAccount=data;
+    $('#quickLoginId').textContent=data.credentials.username;
+    $('#quickPassword').textContent=data.credentials.password;
+    openModal('quickAccount');
+  }catch(error){
+    $('#authMessage').textContent=error.message;
+  }finally{
+    button.disabled=false;
+  }
+}
+async function confirmQuickAccount(){
+  const pending=state.pendingQuickAccount;
+  if(!pending)return;
+  const button=$('#quickAccountConfirm');
+  button.disabled=true;
+  $('#quickAccountMessage').textContent='';
+  try{
+    // This is the point where the account is actually created and the session begins.
+    const credentials={
+      username:pending.credentials.username,
+      password:pending.credentials.password
+    };
+    let data;
+    try{
+      data=await api('/api/auth/register',{method:'POST',body:JSON.stringify(credentials)});
+    }catch(registerError){
+      // If the first response was lost after commit, resume the account instead of stranding it.
+      if(!/already in use/i.test(registerError.message))throw registerError;
+      data=await api('/api/auth/login',{method:'POST',body:JSON.stringify(credentials)});
+    }
+    state.user=data.user;
+    state.pendingQuickAccount=null;
+    $('#quickPassword').textContent='';
+    $('#quickLoginId').textContent='';
+    closeModal('quickAccount');
+    closeModal('auth');
+    renderUser();renderControls();refreshAccount();
+    audio?.action('click');toast(t('welcome'));
+  }catch(error){
+    $('#quickAccountMessage').textContent=error.message;
+  }finally{
+    button.disabled=false;
+  }
+}
+async function copyQuickCredentials(){
+  const pending=state.pendingQuickAccount;
+  if(!pending)return;
+  const value=`Login ID: ${pending.credentials.username}\nPassword: ${pending.credentials.password}`;
+  try{
+    await navigator.clipboard.writeText(value);
+    toast(t('credentialsCopied'));
+  }catch(_){
+    toast(lang==='ar'?'تعذر النسخ تلقائيًا؛ انسخ البيانات يدويًا.':'Could not copy automatically; copy the details manually.',true);
+  }
+}
+
 async function placeBet(){
   if($('#betBtn').disabled)return;
   state.betBusy=true;renderControls();
@@ -245,7 +309,7 @@ async function showAccount(){
   openModal('account');$('#accountDetails').textContent=t('loading');
   try{const data=await api('/api/account/summary');
     const entries=data.ledger.map(x=>`<tr><td>${escapeHtml(x.reason.replaceAll('_',' '))}</td><td dir="ltr">${x.amount>0?'+':''}${money(x.amount)}</td></tr>`).join('');
-    $('#accountDetails').innerHTML=`<p><b>${escapeHtml(data.user.username)}</b> · ${t('since')} ${escapeHtml(data.user.created_at)}</p><p>${t('rounds')}: ${Number(data.stats.rounds||0)} &nbsp; ${t('wins')}: ${Number(data.stats.wins||0)}</p><p>${t('net')}: <b dir="ltr">${data.stats.net>0?'+':''}${money(data.stats.net||0)}</b></p><h3>${t('activity')}</h3><table>${entries||`<tr><td>${t('noActivity')}</td></tr>`}</table>`;
+    $('#accountDetails').innerHTML=`<p><b>${escapeHtml(data.user.username)}</b> · ${t('since')} ${escapeHtml(data.user.created_at)}</p><p><b>${t('playerIdLabel')}:</b> <code dir="ltr">${escapeHtml(data.user.displayId||'—')}</code></p><p>${t('rounds')}: ${Number(data.stats.rounds||0)} &nbsp; ${t('wins')}: ${Number(data.stats.wins||0)}</p><p>${t('net')}: <b dir="ltr">${data.stats.net>0?'+':''}${money(data.stats.net||0)}</b></p><h3>${t('activity')}</h3><table>${entries||`<tr><td>${t('noActivity')}</td></tr>`}</table>`;
   }catch(e){$('#accountDetails').textContent=e.message;}
 }
 
@@ -255,6 +319,7 @@ function setLanguage(next){
   document.documentElement.dataset.lang=lang;
   document.querySelectorAll('[data-i]').forEach(el=>el.textContent=t(el.dataset.i));
   $('#langToggle').textContent=lang==='ar'?'English':'العربية';
+  $('#quickAccountBtn').textContent=t('quickAccount');
   $('#langToggle').setAttribute('aria-label',lang==='ar'?'Switch language to English':'تغيير اللغة إلى العربية');
   $('#autoCashout').placeholder=t('autoOff');
   setAuthMode(state.authMode);renderUser();renderControls();renderBets();
@@ -283,6 +348,9 @@ $('#userBtn').addEventListener('click',showAccount);
 $('#authOpen').addEventListener('click',()=>{setAuthMode('login');openModal('auth');});
 $('#logoutBtn').addEventListener('click',async()=>{try{await api('/api/auth/logout',{method:'POST',body:'{}'});state.user=null;renderUser();renderControls();toast(t('signedOut'));}catch(e){toast(e.message,true);}});
 $('#authForm').addEventListener('submit',submitAuth);
+$('#quickAccountBtn').addEventListener('click',quickCreateAccount);
+$('#quickAccountConfirm').addEventListener('click',confirmQuickAccount);
+$('#copyQuickCredentials').addEventListener('click',copyQuickCredentials);
 document.querySelectorAll('[data-auth-tab]').forEach(b=>b.addEventListener('click',()=>setAuthMode(b.dataset.authTab)));
 document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',()=>closeModal(b.dataset.close)));
 $('#betBtn').addEventListener('click',placeBet);
