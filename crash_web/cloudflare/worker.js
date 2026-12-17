@@ -1,4 +1,4 @@
-import { publicRound, syncGame, multiplierAt } from './game.js';
+import { publicRound, syncGame, multiplierAt, GROWTH_RATE, RESULT_MS } from './game.js';
 
 const SCALE = 1000;
 const MIN_BET_MILLI = 5000;
@@ -74,7 +74,7 @@ async function rateLimit(request, env, category, max, windowMs) {
   const windowStart = Math.floor(now / windowMs) * windowMs;
   const ip = request.headers.get('cf-connecting-ip') || 'unknown';
   const bucketHash = await sha256(`${category}:${ip}`);
-  await statement(env.DB, 'DELETE FROM api_rate_limits WHERE window_started_at < ?', [now - 24 * 60 * 60 * 1000]).run();
+  if (Math.random() < 0.02) await statement(env.DB, 'DELETE FROM api_rate_limits WHERE window_started_at < ?', [now - 24 * 60 * 60 * 1000]).run();
   const row = await first(env.DB, `INSERT INTO api_rate_limits(bucket_hash, window_started_at, request_count)
     VALUES(?, ?, 1) ON CONFLICT(bucket_hash, window_started_at)
     DO UPDATE SET request_count = request_count + 1 RETURNING request_count`, [bucketHash, windowStart]);
@@ -119,15 +119,50 @@ async function syncCoordinator(env) {
   if (!response.ok) throw new Error('Game coordinator unavailable');
   return response.json();
 }
-async function currentGameState(env, userId = null) {
-  const sync = await syncCoordinator(env);
-  let round = sync.roundId ? await first(env.DB, 'SELECT * FROM rounds WHERE id = ?', [sync.roundId]) : null;
-  if (!round) round = await first(env.DB, "SELECT * FROM rounds WHERE status IN ('BETTING', 'FLYING') ORDER BY id DESC LIMIT 1");
-  if (!round) round = await first(env.DB, "SELECT * FROM rounds WHERE status = 'CRASHED' ORDER BY id DESC LIMIT 1");
-  const gameSettings = Object.fromEntries((await all(env.DB, 'SELECT key, value FROM game_settings')).map(row => [row.key, Number(row.value)]));
-  const bets = round ? await all(env.DB, `SELECT b.id, b.user_id, b.stake_milli, b.status, b.cashout_multiplier,
-    b.payout_milli, u.display_id FROM bets b JOIN users u ON u.id = b.user_id WHERE b.round_id = ? ORDER BY b.id`, [round.id]) : [];
-  return publicRound(round, Date.now(), userId, gameSettings.paused, gameSettings.pause_requested, bets);
+const ROUND_PICK = `COALESCE((SELECT id FROM rounds WHERE status IN ('BETTING', 'FLYING') ORDER BY id DESC LIMIT 1),
+  (SELECT id FROM rounds WHERE status = 'CRASHED' ORDER BY id DESC LIMIT 1))`;
+// One D1 round-trip: active round, last crashed round, settings, bets (+ optional extra statements).
+async function loadGameData(env, extra = []) {
+  const results = await env.DB.batch([
+    statement(env.DB, "SELECT * FROM rounds WHERE status IN ('BETTING', 'FLYING') ORDER BY id DESC LIMIT 1"),
+    statement(env.DB, "SELECT * FROM rounds WHERE status = 'CRASHED' ORDER BY id DESC LIMIT 1"),
+    statement(env.DB, 'SELECT key, value FROM game_settings'),
+    statement(env.DB, `SELECT b.id, b.user_id, b.stake_milli, b.status, b.cashout_multiplier,
+      b.payout_milli, u.display_id FROM bets b JOIN users u ON u.id = b.user_id
+      WHERE b.round_id = ${ROUND_PICK} ORDER BY b.id`),
+    ...extra
+  ]);
+  const settingsMap = Object.fromEntries((results[2].results || []).map(row => [row.key, Number(row.value)]));
+  return {
+    round: results[0].results?.[0] || results[1].results?.[0] || null,
+    paused: settingsMap.paused, pauseRequested: settingsMap.pause_requested,
+    bets: results[3].results || [],
+    extra: results.slice(4)
+  };
+}
+function isStale(data, now) {
+  const round = data.round;
+  if (!round) return true;
+  const grace = 150;
+  if (round.status === 'BETTING') return now >= Number(round.betting_ends_at) + grace;
+  if (round.status === 'FLYING') return now >= Number(round.betting_ends_at) + Math.log(Number(round.crash_point)) / GROWTH_RATE * 1000 + grace;
+  if (round.status === 'CRASHED') return !data.paused && now >= Number(round.crashed_at) + RESULT_MS + grace;
+  return false;
+}
+let stateCache = { t: 0, data: null };
+// Normal reads skip the Durable Object hop: its alarm advances rounds on time.
+// We only call it when a round looks overdue (self-healing) or when forced.
+async function getGameData(env, { fresh = false, sync = false, extra = [] } = {}) {
+  const now = Date.now();
+  if (!fresh && !sync && !extra.length && stateCache.data && now - stateCache.t < 200 && !isStale(stateCache.data, now)) return stateCache.data;
+  let data = await loadGameData(env, extra);
+  if (sync || isStale(data, now)) { await syncCoordinator(env); data = await loadGameData(env, extra); }
+  stateCache = { t: Date.now(), data };
+  return data;
+}
+const toPublic = (data, userId) => publicRound(data.round, Date.now(), userId, data.paused, data.pauseRequested, data.bets);
+async function currentGameState(env, userId = null, opts = {}) {
+  return toPublic(await getGameData(env, opts), userId);
 }
 
 function creditsToMilli(value) {
@@ -183,9 +218,19 @@ async function history(env, limit = 12) {
     ORDER BY id DESC LIMIT ?`, [safeLimit]);
 }
 
+const historyCache = new Map();
+async function cachedHistory(env, limit) {
+  const key = String(limit || 12), hit = historyCache.get(key), now = Date.now();
+  if (hit && now - hit.t < 2000) return hit.rows;
+  const rows = await history(env, limit);
+  historyCache.set(key, { t: now, rows });
+  return rows;
+}
+
 async function placeBet(request, env, user) {
   requireAuth(user);
-  await rateLimit(request, env, 'game-action', 50, 60 * 1000);
+  const limited = rateLimit(request, env, 'game-action', 50, 60 * 1000);
+  limited.catch(() => {});
   const body = await parseBody(request);
   const stakeMilli = creditsToMilli(body?.stake);
   if (stakeMilli < MIN_BET_MILLI || stakeMilli > MAX_BET_MILLI) fail('Bet must be between 5 and 5,000 demo credits (up to 3 decimal places)');
@@ -195,9 +240,10 @@ async function placeBet(request, env, user) {
     if (!Number.isFinite(value) || value < 1.01 || value > MAX_MULTIPLIER) fail('Auto cash-out value is outside the allowed range');
     auto = Math.round(value * SCALE) / SCALE;
   }
-  const state = await currentGameState(env, user.id);
-  if (!state || state.state !== 'BETTING') fail('Betting is closed');
   const now = Date.now();
+  const [, live] = await Promise.all([limited, first(env.DB, "SELECT id FROM rounds WHERE status = 'BETTING' AND betting_ends_at > ? ORDER BY id DESC LIMIT 1", [now])]);
+  if (!live) fail('Betting is closed');
+  const state = { id: Number(live.id) };
   let inserted;
   try {
     inserted = await statement(env.DB, `INSERT INTO bets(round_id, user_id, stake_milli, auto_cashout)
@@ -224,38 +270,47 @@ async function placeBet(request, env, user) {
     if (round?.status !== 'BETTING' || Number(round.betting_ends_at) <= now) fail('Betting is closed');
     fail('The virtual reserve cannot cover all maximum demo payouts right now');
   }
-  await syncCoordinator(env);
-  const updated = await first(env.DB, 'SELECT * FROM users WHERE id = ?', [user.id]);
-  return json({ user: publicUser(updated), state: await currentGameState(env, user.id) });
+  const data = await getGameData(env, { fresh: true, extra: [statement(env.DB, 'SELECT * FROM users WHERE id = ?', [user.id])] });
+  return json({ user: publicUser(data.extra[0].results[0]), state: toPublic(data, user.id) });
 }
 
 async function cashout(request, env, user) {
   requireAuth(user);
   await rateLimit(request, env, 'game-action', 50, 60 * 1000);
-  await currentGameState(env, user.id);
-  const round = await first(env.DB, "SELECT * FROM rounds WHERE status = 'FLYING' ORDER BY id DESC LIMIT 1");
-  if (!round) fail('The round is not flying');
   const now = Date.now();
-  const multiplier = multiplierAt(Number(round.betting_ends_at), now);
-  if (multiplier >= Number(round.crash_point)) fail('Too late — the plane has crashed');
-  const payout = Math.floor(Number((await first(env.DB, 'SELECT stake_milli FROM bets WHERE round_id = ? AND user_id = ? AND status = \'ACTIVE\'', [round.id, user.id]))?.stake_milli || 0) * Math.round(multiplier * SCALE) / SCALE);
+  const row = await first(env.DB, `SELECT r.id, r.betting_ends_at, r.crash_point, b.stake_milli, b.auto_cashout
+    FROM rounds r JOIN bets b ON b.round_id = r.id AND b.user_id = ? AND b.status = 'ACTIVE'
+    WHERE r.status = 'FLYING' ORDER BY r.id DESC LIMIT 1`, [user.id]);
+  if (!row) {
+    const flying = await first(env.DB, "SELECT id FROM rounds WHERE status = 'FLYING' LIMIT 1");
+    if (!flying) { await syncCoordinator(env).catch(() => {}); fail('The round is not flying'); }
+    fail('No active bet to cash out');
+  }
+  let multiplier = multiplierAt(Number(row.betting_ends_at), now);
+  const crashPoint = Number(row.crash_point);
+  if (multiplier >= crashPoint) { await syncCoordinator(env).catch(() => {}); fail('Too late — the plane has crashed'); }
+  // A configured auto-exit that already passed settles at its own threshold, like the alarm would.
+  if (row.auto_cashout != null && Number(row.auto_cashout) < crashPoint && multiplier >= Number(row.auto_cashout)) multiplier = Number(row.auto_cashout);
+  const payout = Math.floor(Number(row.stake_milli) * Math.round(multiplier * SCALE) / SCALE);
   if (!payout) fail('No active bet to cash out');
   const updatedBet = await statement(env.DB, `UPDATE bets SET status = 'CASHED_OUT', cashout_multiplier = ?, payout_milli = ?
-    WHERE round_id = ? AND user_id = ? AND status = 'ACTIVE' RETURNING id`, [multiplier, payout, round.id, user.id]).first();
+    WHERE round_id = ? AND user_id = ? AND status = 'ACTIVE' RETURNING id`, [multiplier, payout, row.id, user.id]).first();
   if (!updatedBet) fail('No active bet to cash out');
-  await syncCoordinator(env);
-  const account = await first(env.DB, 'SELECT credits_milli FROM users WHERE id = ?', [user.id]);
-  return json({ payout: payout / SCALE, balance: Number(account.credits_milli) / SCALE, multiplier, state: await currentGameState(env, user.id) });
+  const data = await getGameData(env, { fresh: true, extra: [statement(env.DB, 'SELECT credits_milli FROM users WHERE id = ?', [user.id])] });
+  return json({ payout: payout / SCALE, balance: Number(data.extra[0].results[0].credits_milli) / SCALE, multiplier, state: toPublic(data, user.id) });
 }
 
 async function accountSummary(env, user) {
   requireAuth(user);
-  const account = await first(env.DB, 'SELECT id, username, credits_milli, created_at FROM users WHERE id = ?', [user.id]);
-  const stats = await first(env.DB, `SELECT COUNT(*) AS rounds,
-    SUM(CASE WHEN status = 'CASHED_OUT' THEN 1 ELSE 0 END) AS wins,
-    COALESCE(SUM(payout_milli - stake_milli), 0) AS net_milli FROM bets WHERE user_id = ?`, [user.id]);
-  const ledger = await all(env.DB, `SELECT amount_milli / 1000.0 AS amount, reason, created_at
-    FROM credit_ledger WHERE user_id = ? ORDER BY id DESC LIMIT 20`, [user.id]);
+  const [accountRes, statsRes, ledgerRes] = await env.DB.batch([
+    statement(env.DB, 'SELECT id, username, credits_milli, created_at FROM users WHERE id = ?', [user.id]),
+    statement(env.DB, `SELECT COUNT(*) AS rounds,
+      SUM(CASE WHEN status = 'CASHED_OUT' THEN 1 ELSE 0 END) AS wins,
+      COALESCE(SUM(payout_milli - stake_milli), 0) AS net_milli FROM bets WHERE user_id = ?`, [user.id]),
+    statement(env.DB, `SELECT amount_milli / 1000.0 AS amount, reason, created_at
+      FROM credit_ledger WHERE user_id = ? ORDER BY id DESC LIMIT 20`, [user.id])
+  ]);
+  const account = accountRes.results[0], stats = statsRes.results[0], ledger = ledgerRes.results || [];
   return json({
     user: { id: Number(account.id), username: account.username, credits: Number(account.credits_milli) / SCALE, created_at: account.created_at },
     stats: { rounds: Number(stats.rounds || 0), wins: Number(stats.wins || 0), net: Number(stats.net_milli) / SCALE }, ledger
@@ -263,7 +318,7 @@ async function accountSummary(env, user) {
 }
 
 async function adminOverview(env) {
-  const state = await currentGameState(env);
+  const state = await currentGameState(env, null, { sync: true });
   const users = await first(env.DB, "SELECT COUNT(*) AS total, COALESCE(SUM(is_active), 0) AS active FROM users WHERE role = 'player'");
   const rounds = await first(env.DB, 'SELECT COUNT(*) AS total FROM rounds');
   const credits = await first(env.DB, 'SELECT COALESCE(SUM(credits_milli), 0) AS total FROM users');
@@ -286,6 +341,11 @@ async function routeApi(request, env) {
   const url = new URL(request.url);
   const path = url.pathname;
   const method = request.method.toUpperCase();
+  if (path === '/api/game/state' && method === 'GET') {
+    const [user, data] = await Promise.all([getUser(request, env), getGameData(env)]);
+    return json(toPublic(data, user?.id ?? null));
+  }
+  if (path === '/api/game/history' && method === 'GET') return json({ rounds: await cachedHistory(env, url.searchParams.get('limit')) });
   const user = await getUser(request, env);
   if (path === '/api/health' && method === 'GET') return json({ ok: true, service: 'crash-simulator-cloudflare', mode: 'virtual-credits-only' });
   if (path === '/api/auth/register' && method === 'POST') return register(request, env);
@@ -296,8 +356,6 @@ async function routeApi(request, env) {
     return json({ ok: true }, 200, { 'Set-Cookie': sessionCookie(request, '', 0) });
   }
   if (path === '/api/auth/me' && method === 'GET') return json({ user: user ? publicUser(user) : null });
-  if (path === '/api/game/state' && method === 'GET') return json(await currentGameState(env, user?.id ?? null));
-  if (path === '/api/game/history' && method === 'GET') return json({ rounds: await history(env, url.searchParams.get('limit')) });
   if (path === '/api/game/bet' && method === 'POST') return placeBet(request, env, user);
   if (path === '/api/game/cashout' && method === 'POST') return cashout(request, env, user);
   if (path === '/api/account/summary' && method === 'GET') return accountSummary(env, user);
@@ -366,7 +424,7 @@ async function routeApi(request, env) {
       statement(env.DB, "UPDATE game_settings SET value = 0 WHERE key = 'pause_requested'"),
       statement(env.DB, "UPDATE game_settings SET value = 0 WHERE key = 'paused'")
     ]);
-    const state = await currentGameState(env);
+    const state = await currentGameState(env, null, { sync: true });
     const s = Object.fromEntries((await all(env.DB, 'SELECT key, value FROM game_settings')).map(row => [row.key, Number(row.value)]));
     return json({ pausedByAdmin: !!s.paused || !!s.pause_requested, state: state?.state || 'STOPPED' });
   }
