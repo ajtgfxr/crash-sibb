@@ -203,6 +203,51 @@ app.get('/api/admin/audit', requireAuth, requireAdmin, (_req, res) => {
     FROM admin_audit a JOIN users ad ON ad.id=a.admin_id LEFT JOIN users u ON u.id=a.target_user_id
     ORDER BY a.id DESC LIMIT 100`).all() });
 });
+app.get('/api/admin/report', requireAuth, requireAdmin, (req, res) => {
+  const from = String(req.query.from || '').match(/^\d{4}-\d{2}-\d{2}$/)?.[0] || null;
+  const to = String(req.query.to || '').match(/^\d{4}-\d{2}-\d{2}$/)?.[0] || null;
+  const where = [], params = [];
+  if (from) { where.push("datetime(r.crashed_at/1000,'unixepoch') >= datetime(?)"); params.push(`${from} 00:00:00`); }
+  if (to) { where.push("datetime(r.crashed_at/1000,'unixepoch') < datetime(?)"); params.push(`${to} 00:00:00`,); }
+  const filter = where.length ? `WHERE ${where.join(' AND ')}` : '';
+  const summary = db.prepare(`SELECT COUNT(DISTINCT r.id) AS rounds, COUNT(b.id) AS bets,
+    COALESCE(SUM(b.stake_milli),0) AS staked, COALESCE(SUM(b.payout_milli),0) AS paid,
+    COALESCE(AVG(r.crash_point),0) AS average_crash, COALESCE(MAX(r.crash_point),0) AS highest_crash
+    FROM rounds r LEFT JOIN bets b ON b.round_id=r.id ${filter}`).get(...params);
+  const players = db.prepare(`SELECT u.username, COUNT(b.id) AS bets, COALESCE(SUM(b.stake_milli),0) AS staked,
+    COALESCE(SUM(b.payout_milli-b.stake_milli),0) AS net
+    FROM bets b JOIN rounds r ON r.id=b.round_id JOIN users u ON u.id=b.user_id ${filter}
+    GROUP BY u.id ORDER BY net DESC LIMIT 20`).all(...params);
+  const daily = db.prepare(`SELECT substr(datetime(r.crashed_at/1000,'unixepoch'),1,10) AS day,
+    COUNT(DISTINCT r.id) AS rounds, COUNT(b.id) AS bets, COALESCE(SUM(b.stake_milli),0) AS staked,
+    COALESCE(SUM(b.payout_milli),0) AS paid FROM rounds r LEFT JOIN bets b ON b.round_id=r.id ${filter}
+    GROUP BY day ORDER BY day DESC LIMIT 31`).all(...params);
+  res.json({ range: { from, to }, summary: {
+    rounds: Number(summary.rounds), bets: Number(summary.bets), staked: summary.staked / CREDITS_SCALE,
+    paid: summary.paid / CREDITS_SCALE, net: (summary.paid - summary.staked) / CREDITS_SCALE,
+    averageCrash: Number(summary.average_crash || 0), highestCrash: Number(summary.highest_crash || 0)
+  }, players: players.map(x => ({ username: x.username, bets: Number(x.bets), staked: x.staked / CREDITS_SCALE, net: x.net / CREDITS_SCALE })),
+  daily: daily.map(x => ({ day: x.day, rounds: Number(x.rounds), bets: Number(x.bets), staked: x.staked / CREDITS_SCALE, paid: x.paid / CREDITS_SCALE })) });
+});
+app.get('/api/admin/rounds', requireAuth, requireAdmin, (req, res) => {
+  const limit = Math.max(1, Math.min(100, Number(req.query.limit) || 50));
+  const rounds = db.prepare(`SELECT r.id,r.round_code AS code,r.status,r.crash_point AS crashPoint,
+    r.started_at,r.crashed_at,r.total_bets_milli/ ? AS totalBets,r.total_payouts_milli/ ? AS totalPayouts,
+    COUNT(b.id) AS betCount FROM rounds r LEFT JOIN bets b ON b.round_id=r.id
+    GROUP BY r.id ORDER BY r.id DESC LIMIT ?`).all(CREDITS_SCALE, CREDITS_SCALE, limit);
+  res.json({ rounds });
+});
+app.get('/api/admin/users/:id', requireAuth, requireAdmin, (req, res) => {
+  const id = Number(req.params.id);
+  const user = db.prepare('SELECT id,username,display_id,role,credits_milli,is_active,created_at FROM users WHERE id=? AND role=\'player\'').get(id);
+  if (!user) return res.status(404).json({ error: 'Player not found' });
+  const stats = db.prepare(`SELECT COUNT(*) AS bets, SUM(CASE WHEN status='CASHED_OUT' THEN 1 ELSE 0 END) AS wins,
+    COALESCE(SUM(stake_milli),0) AS staked, COALESCE(SUM(payout_milli-stake_milli),0) AS net FROM bets WHERE user_id=?`).get(id);
+  const ledger = db.prepare('SELECT amount_milli/ ? AS amount,reason,created_at FROM credit_ledger WHERE user_id=? ORDER BY id DESC LIMIT 50').all(CREDITS_SCALE, id);
+  res.json({ user: { ...user, credits: user.credits_milli / CREDITS_SCALE }, stats: {
+    bets: Number(stats.bets || 0), wins: Number(stats.wins || 0), staked: stats.staked / CREDITS_SCALE, net: stats.net / CREDITS_SCALE
+  }, ledger });
+});
 app.post('/api/admin/game/pause', requireAuth, requireAdmin, (req, res) => {
   if (typeof req.body?.paused !== 'boolean') return res.status(400).json({ error: 'Invalid pause request' });
   res.json(game.setAdminPause(req.body.paused));

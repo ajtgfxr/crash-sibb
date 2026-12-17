@@ -99,7 +99,9 @@ npm test
 - الحساب: `POST /api/auth/register`، `POST /api/auth/login`، `POST /api/auth/logout`، `GET /api/auth/me`
 - اللعبة: `GET /api/game/state`، `GET /api/game/history`، `POST /api/game/bet`، `POST /api/game/cashout`
 - الحساب الشخصي: `GET /api/account/summary`
-- الإدارة: `GET /api/admin/overview`، `GET /api/admin/users`، `POST /api/admin/users/:id/credits`، `POST /api/admin/users/:id/status`، `POST /api/admin/game/pause`، `GET /api/admin/audit`
+- الإدارة: `GET /api/admin/overview`، `GET /api/admin/users`، `GET /api/admin/users/:id`، `POST /api/admin/users/:id/credits`، `POST /api/admin/users/:id/status`، `POST /api/admin/game/pause`، `GET /api/admin/audit`، `GET /api/admin/report`، `GET /api/admin/rounds`
+
+مسارات التقارير وتفاصيل اللاعبين محمية بصلاحية `admin` وتعمل في نسخة Node/SQLite ونسخة Cloudflare Worker/D1. يمكن تمرير `from` و`to` بصيغة `YYYY-MM-DD` إلى `/api/admin/report`، بينما يعيد `/api/admin/rounds` آخر الجولات للتشغيل الإداري فقط؛ لا تظهر هذه البيانات في شاشة اللاعب العامة.
 
 ## تحذيرات النشر
 

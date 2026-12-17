@@ -337,6 +337,51 @@ async function adminOverview(env) {
   });
 }
 
+async function adminReport(env, url) {
+  const validDate = value => /^\d{4}-\d{2}-\d{2}$/.test(value || '') ? value : null;
+  const from = validDate(url.searchParams.get('from')), to = validDate(url.searchParams.get('to'));
+  const where = [], params = [];
+  if (from) { where.push("datetime(r.crashed_at / 1000, 'unixepoch') >= datetime(?)"); params.push(`${from} 00:00:00`); }
+  if (to) { where.push("datetime(r.crashed_at / 1000, 'unixepoch') < datetime(?)"); params.push(`${to} 00:00:00`); }
+  const filter = where.length ? `WHERE ${where.join(' AND ')}` : '';
+  const [summary, players, daily] = await Promise.all([
+    first(env.DB, `SELECT COUNT(DISTINCT r.id) AS rounds, COUNT(b.id) AS bets, COALESCE(SUM(b.stake_milli),0) AS staked,
+      COALESCE(SUM(b.payout_milli),0) AS paid, COALESCE(AVG(r.crash_point),0) AS average_crash,
+      COALESCE(MAX(r.crash_point),0) AS highest_crash FROM rounds r LEFT JOIN bets b ON b.round_id=r.id ${filter}`, params),
+    all(env.DB, `SELECT u.username, COUNT(b.id) AS bets, COALESCE(SUM(b.stake_milli),0) AS staked,
+      COALESCE(SUM(b.payout_milli-b.stake_milli),0) AS net FROM bets b JOIN rounds r ON r.id=b.round_id
+      JOIN users u ON u.id=b.user_id ${filter} GROUP BY u.id ORDER BY net DESC LIMIT 20`, params),
+    all(env.DB, `SELECT substr(datetime(r.crashed_at / 1000, 'unixepoch'),1,10) AS day, COUNT(DISTINCT r.id) AS rounds,
+      COUNT(b.id) AS bets, COALESCE(SUM(b.stake_milli),0) AS staked, COALESCE(SUM(b.payout_milli),0) AS paid
+      FROM rounds r LEFT JOIN bets b ON b.round_id=r.id ${filter} GROUP BY day ORDER BY day DESC LIMIT 31`, params)
+  ]);
+  return json({ range: { from, to }, summary: { rounds: Number(summary?.rounds || 0), bets: Number(summary?.bets || 0),
+    staked: Number(summary?.staked || 0) / SCALE, paid: Number(summary?.paid || 0) / SCALE,
+    net: (Number(summary?.paid || 0) - Number(summary?.staked || 0)) / SCALE,
+    averageCrash: Number(summary?.average_crash || 0), highestCrash: Number(summary?.highest_crash || 0) },
+    players: players.map(x => ({ username: x.username, bets: Number(x.bets), staked: Number(x.staked) / SCALE, net: Number(x.net) / SCALE })),
+    daily: daily.map(x => ({ day: x.day, rounds: Number(x.rounds), bets: Number(x.bets), staked: Number(x.staked) / SCALE, paid: Number(x.paid) / SCALE })) });
+}
+async function adminRounds(env, url) {
+  const limit = Math.max(1, Math.min(100, Number(url.searchParams.get('limit')) || 50));
+  const rounds = await all(env.DB, `SELECT r.id,r.round_code AS code,r.status,r.crash_point AS crashPoint,r.started_at,r.crashed_at,
+    r.total_bets_milli/1000.0 AS totalBets,r.total_payouts_milli/1000.0 AS totalPayouts,COUNT(b.id) AS betCount
+    FROM rounds r LEFT JOIN bets b ON b.round_id=r.id GROUP BY r.id ORDER BY r.id DESC LIMIT ?`, [limit]);
+  return json({ rounds });
+}
+async function adminUser(env, id) {
+  const user = await first(env.DB, "SELECT id,username,display_id,role,credits_milli,is_active,created_at FROM users WHERE id=? AND role='player'", [id]);
+  if (!user) fail('Player not found', 404);
+  const [stats, ledger] = await Promise.all([
+    first(env.DB, `SELECT COUNT(*) AS bets, SUM(CASE WHEN status='CASHED_OUT' THEN 1 ELSE 0 END) AS wins,
+      COALESCE(SUM(stake_milli),0) AS staked, COALESCE(SUM(payout_milli-stake_milli),0) AS net FROM bets WHERE user_id=?`, [id]),
+    all(env.DB, 'SELECT amount_milli/1000.0 AS amount,reason,created_at FROM credit_ledger WHERE user_id=? ORDER BY id DESC LIMIT 50', [id])
+  ]);
+  return json({ user: { ...user, credits: Number(user.credits_milli) / SCALE }, stats: {
+    bets: Number(stats?.bets || 0), wins: Number(stats?.wins || 0), staked: Number(stats?.staked || 0) / SCALE, net: Number(stats?.net || 0) / SCALE
+  }, ledger });
+}
+
 async function routeApi(request, env) {
   const url = new URL(request.url);
   const path = url.pathname;
@@ -361,6 +406,8 @@ async function routeApi(request, env) {
   if (path === '/api/account/summary' && method === 'GET') return accountSummary(env, user);
 
   if (path === '/api/admin/overview' && method === 'GET') { requireAdmin(user); return adminOverview(env); }
+  if (path === '/api/admin/report' && method === 'GET') { requireAdmin(user); return adminReport(env, url); }
+  if (path === '/api/admin/rounds' && method === 'GET') { requireAdmin(user); return adminRounds(env, url); }
   if (path === '/api/admin/users' && method === 'GET') {
     requireAdmin(user);
     const q = String(url.searchParams.get('q') || '').slice(0, 30);
@@ -407,6 +454,8 @@ async function routeApi(request, env) {
     ]);
     return json({ ok: true });
   }
+  const userDetailsMatch = path.match(/^\/api\/admin\/users\/(\d+)$/);
+  if (userDetailsMatch && method === 'GET') { requireAdmin(user); return adminUser(env, Number(userDetailsMatch[1])); }
   if (path === '/api/admin/audit' && method === 'GET') {
     requireAdmin(user);
     return json({ entries: await all(env.DB, `SELECT a.action, a.details, a.created_at, ad.username AS admin, u.username AS target

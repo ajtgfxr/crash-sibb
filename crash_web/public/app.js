@@ -20,7 +20,7 @@ const TEXT = {
     signNote:'Sign in to join the next round. Demo credits have no monetary value.', openNote:'Betting is open. Place one demo bet for this round.',
     flyNote:'Cash out before the flight ends.', waitNote:'Waiting for the next round.', wonNote:'Exited at {x}× — {m} returned.', lostNote:'This flight ended before you exited.',
     noBets:'No bets in this round yet.', playing:'In play', waiting:'Waiting', lost:'Lost', welcome:'Welcome to the demo simulation.', signedOut:'Signed out.', betToast:'Demo bet placed. Good luck.',
-    loading:'Loading account details…', since:'Member since', rounds:'Rounds', wins:'Successful exits', activity:'Demo credit activity', noActivity:'No activity yet', you:'(you)', won:'You won', net:'Your net result' },
+    loading:'Loading account details…', since:'Member since', rounds:'Rounds', wins:'Successful exits', activity:'Demo credit activity', noActivity:'No activity yet', you:'(you)', won:'You won', net:'Your net result', previewStake:'Stake', previewReturn:'Possible return', round:'Round', ready:'Ready' },
   ar: { balance:'الرصيد:', sound:'الصوت', motion:'تقليل الحركة', admin:'الإدارة', signIn:'تسجيل الدخول', logout:'خروج', min:'أقل', max:'أقصى',
     autoLabel:'سحب تلقائي عند', cashOut:'اسحب', liveBets:'الرهانات الحالية', totalBets:'إجمالي الرهانات', returned:'المسترد', player:'اللاعب', stake:'الرهان', result:'النتيجة',
     footer:'محاكاة تعليمية بنقاط تجريبية فقط. لا توجد أموال حقيقية أو إيداع أو سحب.', createAccount:'حساب جديد', username:'اسم المستخدم', password:'كلمة المرور',
@@ -30,7 +30,7 @@ const TEXT = {
     signNote:'سجّل الدخول لتشارك في الجولة القادمة. النقاط ليس لها قيمة مالية.', openNote:'الرهان مفتوح. رهان تجريبي واحد في كل جولة.',
     flyNote:'اسحب قبل انتهاء الرحلة.', waitNote:'في انتظار الجولة القادمة.', wonNote:'سحبت عند {x}× — استرددت {m}.', lostNote:'انتهت الرحلة قبل أن تسحب.',
     noBets:'لا توجد رهانات في هذه الجولة.', playing:'في اللعب', waiting:'منتظر', lost:'خسر', welcome:'أهلًا بك في المحاكاة.', signedOut:'تم تسجيل الخروج.', betToast:'تم وضع الرهان. حظ موفق.',
-    loading:'جارٍ تحميل الحساب…', since:'عضو منذ', rounds:'الجولات', wins:'مرات السحب الناجح', activity:'حركة النقاط', noActivity:'لا توجد حركة بعد', you:'(أنت)', won:'كسبت', net:'صافي مكسبك أو خسارتك' }
+    loading:'جارٍ تحميل الحساب…', since:'عضو منذ', rounds:'الجولات', wins:'مرات السحب الناجح', activity:'حركة النقاط', noActivity:'لا توجد حركة بعد', you:'(أنت)', won:'كسبت', net:'صافي مكسبك أو خسارتك', previewStake:'الرهان', previewReturn:'العائد المتوقع', round:'الجولة', ready:'جاهز' }
 };
 const t = (key, vars={}) => String(TEXT[lang][key] ?? key).replace(/\{(\w)\}/g, (_,k) => vars[k]);
 const fmtCredits = n => Number(n || 0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:3});
@@ -79,6 +79,13 @@ function renderControls(){
   note.textContent=mine?.status==='CASHED_OUT'?t('wonNote',{x:Number(mine.cashoutMultiplier).toFixed(2),m:money(mine.payout)})
     :mine?.status==='LOST'?t('lostNote'):phase==='STOPPED'?t('pausedNote'):!state.user?t('signNote')
     :phase==='BETTING'?t('openNote'):phase==='FLYING'?t('flyNote'):t('waitNote');
+  renderPreview();
+}
+
+function renderPreview(){
+  const stake=Math.max(0,Number($('#stake').value)||0), auto=Number($('#autoCashout').value)||0;
+  $('#previewStake').textContent=stake?money(stake):'—';
+  $('#previewReturn').textContent=auto>=1.01?money(stake*auto):'—';
 }
 
 function renderBets(){
@@ -154,6 +161,7 @@ function renderRound(r){
   // Ignore a slow, older response arriving after a newer one.
   if(state.round&&r.serverTime<state.round.serverTime)return;
   state.round=r;state.offset=r.serverTime-Date.now();state.polledAt=r.serverTime;
+  $('#roundMeta').textContent=r?`${t('round')} #${r.code}`:t('connecting');
   audio?.phase(r.state);
   if(r.state==='FLYING')audio?.multiplier(r.multiplier);
   if(r.state==='BETTING')audio?.countdown(Math.max(0,(r.bettingEndsAt-r.serverTime)/1000));
@@ -254,6 +262,8 @@ $('#cashoutBtn').addEventListener('click',cashout);
 document.querySelectorAll('[data-stake]').forEach(b=>b.addEventListener('click',()=>setStake(b.dataset.stake)));
 document.querySelectorAll('[data-amount]').forEach(b=>b.addEventListener('click',()=>$('#stake').value=b.dataset.amount));
 document.querySelectorAll('[data-auto]').forEach(b=>b.addEventListener('click',()=>$('#autoCashout').value=b.dataset.auto));
+$('#stake').addEventListener('input',renderPreview);
+$('#autoCashout').addEventListener('input',renderPreview);
 $('#soundToggle').addEventListener('click',toggleSound);
 $('#motionToggle').addEventListener('click',()=>{const on=!document.documentElement.classList.contains('reduced-motion');setMotion(on);store.set('crashlab.reducedMotion',on?'on':'off');});
 $('#langToggle').addEventListener('click',()=>setLanguage(lang==='ar'?'en':'ar'));
