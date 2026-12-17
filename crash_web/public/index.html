@@ -18,7 +18,7 @@
       </div>
       <div class="bar-tools">
         <button id="soundToggle" class="chip" type="button" aria-pressed="true" data-i="sound">Sound</button>
-        <button id="motionToggle" class="chip" type="button" aria-pressed="false" data-i="motion">Reduced Motion</button>
+        <button id="motionToggle" class="chip" type="button" aria-pressed="false" data-i="motion">Reduced Motion</button><button id="fairnessBtn" class="chip" type="button" data-i="fairness">Fair play</button>
         <button id="langToggle" class="chip" type="button">العربية</button>
         <a id="adminLink" class="chip hidden" href="/admin.html" data-i="admin">Admin</a>
         <button id="authOpen" class="chip chip-go" type="button" data-i="signIn">Sign in</button>
@@ -29,7 +29,7 @@
     <main class="layout" dir="ltr">
       <section class="card stage-card" aria-label="Game">
         <div class="stage" id="stage" dir="ltr">
-          <div class="stars" aria-hidden="true"></div>
+          <div class="stars" aria-hidden="true"></div><div class="demo-intro hidden" id="demoIntro"><strong data-i="demoIntroTitle">ابدأ بتجربة مجانية</strong><span data-i="demoIntroCopy">شاهد الجولة التجريبية ثم أنشئ حسابًا فوريًا للعب بأول رهان.</span><button id="demoIntroBtn" class="intro-btn" type="button" data-i="quickAccount">ابدأ بحساب تجريبي فوري</button></div>
           <div class="guides" id="guides"></div>
           <svg class="trail" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
             <defs><linearGradient id="trailFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="currentColor" stop-opacity=".28"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs>
@@ -47,7 +47,7 @@
               </svg>
             </div>
           </div>
-          <div class="status" id="status">CONNECTING</div>
+          <div class="stage-topline"><div class="status" id="status">CONNECTING</div><button id="spectatorBtn" class="stage-tool" type="button" data-i="spectator">Spectator</button></div>
           <div class="readout">
             <div class="mult" id="multiplier">1.00x</div>
             <div class="sub">
@@ -57,19 +57,13 @@
           </div>
           <div class="shards" id="shards" aria-hidden="true"></div>
           <div class="win-pop" id="winPop" role="status"></div>
-          <div class="stage-note" id="stageNote"></div>
+          <div class="stage-note" id="stageNote"></div><div class="round-proof"><span id="proofRound">ROUND —</span><button id="shareRound" type="button" data-i="share">Share round</button></div>
         </div>
       </section>
 
       <section class="card controls" aria-label="Bet">
-        <div class="row">
-          <input id="stake" class="field stake-field" type="number" inputmode="decimal" min="5" max="5000" step="any" value="100" aria-label="Stake" dir="ltr">
-          <button class="mini" type="button" data-stake="min" data-i="min">Min</button>
-          <button class="mini" type="button" data-stake="half">½</button>
-          <button class="mini" type="button" data-stake="double">2×</button>
-          <button class="mini" type="button" data-stake="max" data-i="max">Max</button>
-        </div>
-        <div class="row quick"><button class="mini" type="button" data-amount="50">50</button><button class="mini" type="button" data-amount="100">100</button><button class="mini" type="button" data-amount="500">500</button><button class="mini" type="button" data-amount="1000">1000</button></div>
+        <div class="row stake-entry"><button class="stepper" type="button" data-stake="decrement" aria-label="Decrease stake">−</button><input id="stake" class="field stake-field" type="number" inputmode="decimal" min="5" max="5000" step="any" value="100" aria-label="Stake" dir="ltr"><button class="stepper" type="button" data-stake="increment" aria-label="Increase stake">+</button></div>
+        <div class="row quick"><button class="chip-amount" type="button" data-amount="50">50</button><button class="chip-amount selected" type="button" data-amount="100">100</button><button class="chip-amount" type="button" data-amount="500">500</button><button class="chip-amount" type="button" data-amount="1000">1000</button></div>
         <div class="row auto-row">
           <label class="auto-label" for="autoCashout" data-i="autoLabel">Auto cash-out at</label>
           <input id="autoCashout" class="field auto-field" type="number" inputmode="decimal" min="1.01" max="25" step="any" placeholder="off (e.g. 2.50)" dir="ltr">
@@ -80,8 +74,8 @@
           <div><span data-i="previewReturn">Possible return</span><b id="previewReturn">—</b></div>
         </div>
         <div class="actions">
-          <button id="betBtn" class="act act-bet" type="button"><span id="betLabel">Place Bet</span></button>
-          <button id="cashoutBtn" class="act act-cash hidden" type="button" disabled><span data-i="cashOut">Cash Out</span><small id="cashoutValue"></small></button>
+          <button id="actionBtn" class="act act-bet" type="button"><span id="actionLabel">Place Bet</span><small id="actionValue"></small></button>
+          <button id="betBtn" class="hidden" type="button" aria-hidden="true"></button><button id="cashoutBtn" class="hidden" type="button" aria-hidden="true"></button>
         </div>
         <p class="note" id="controlNote"></p>
       </section>
@@ -94,7 +88,12 @@
           </div>
           <div id="manifest" class="live-list"></div>
         </div>
-      </aside>
+      <section class="card insights" aria-label="Progress">
+        <div class="insight-head"><div><span class="eyebrow-mini" data-i="yourProgress">YOUR PROGRESS</span><h2 data-i="learnPath">Learn the rhythm</h2></div><span class="level-badge" id="levelBadge">Rookie</span></div>
+        <div class="insight-grid"><div><b id="statRounds">0</b><span data-i="roundsPlayed">Rounds played</span></div><div><b id="statWins">0</b><span data-i="successfulExits">Successful exits</span></div><div><b id="statBest">—</b><span data-i="bestExit">Best exit</span></div></div>
+        <div class="badges" id="badges"><span class="badge locked">○ First flight</span><span class="badge locked">○ Calm exit</span><span class="badge locked">○ 10 rounds</span></div>
+      </section>
+      <aside class="card history-card"><div class="history-head"><h2 data-i="roundHistory">Round history</h2><button id="refreshHistory" class="mini" type="button" data-i="refresh">Refresh</button></div><div id="roundHistory" class="round-history"></div></aside>
     </main>
 
     <footer class="foot" data-i="footer">Educational simulation — demo credits only. No real money, deposits or withdrawals.</footer>
@@ -133,6 +132,8 @@
       <button id="quickAccountConfirm" class="act act-bet" type="button" data-i="confirmAndPlay">تمام، دخول والعب</button>
     </div>
   </div>
+
+  <div id="fairnessModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="fairnessTitle"><div class="modal-backdrop" data-close="fairness"></div><div class="modal-card wide-modal"><button class="modal-close" data-close="fairness" aria-label="Close" type="button">×</button><span class="eyebrow-mini" data-i="fairnessKicker">TRANSPARENT BY DESIGN</span><h2 id="fairnessTitle" data-i="fairnessTitle">Fair play, clearly explained</h2><p class="modal-copy" data-i="fairnessCopy">Every round is controlled by the server. The client only displays the current state and cannot choose or change the crash point.</p><div class="proof-grid"><div><span data-i="proofRoundLabel">Round</span><b id="fairRound">—</b></div><div><span data-i="proofStateLabel">State</span><b id="fairState">—</b></div><div><span data-i="proofServerLabel">Server time</span><b id="fairServer">—</b></div></div><p class="hint" data-i="demoOnlyNote">This is an educational simulation using demo credits only. No deposits or withdrawals.</p></div></div>
 
   <div id="accountModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="accountTitle">
     <div class="modal-backdrop" data-close="account"></div>
