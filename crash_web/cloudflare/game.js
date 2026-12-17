@@ -1,4 +1,4 @@
-const SCALE = 1000;
+const SCALE = 0.70;
 const RETURN_RATE = 1000;
 export const GROWTH_RATE = 0.14;
 const MAX_MULTIPLIER = 25;
