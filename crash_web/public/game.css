@@ -34,6 +34,7 @@ button{cursor:pointer}button:disabled{opacity:.5;cursor:default}
 .win-pop{position:absolute;top:36px;left:50%;transform:translateX(-50%);z-index:4;display:flex;gap:10px;background:var(--green);color:#052016;padding:8px 16px;border-radius:99px;white-space:nowrap;opacity:0;pointer-events:none;transition:.25s}.win-pop.show{opacity:1}
 .field{background:#0b1423;border:1px solid var(--line);border-radius:8px;padding:9px 11px;min-width:0;width:100%}
 .stake-field,.auto-field{flex:1;width:110px}.quick .mini{flex:1}
+@media(max-width:600px){.auto-row .auto-label,.auto-row .auto-field{flex:1 0 100%}}
 .auto-label{font-size:12px;color:var(--muted)}
 .act{width:100%;border:0;border-radius:10px;padding:14px;font-size:17px;font-weight:800}.act-bet{background:var(--green);color:#052016}.act-cash{background:var(--gold);color:#231a04}.act small{margin-inline-start:8px}
 .note{margin:0;font-size:12px;color:var(--muted);text-align:center}.note.win,.st-win{color:var(--green)}.note.lose,.st-lost{color:var(--red)}.st-play{color:var(--blue)}

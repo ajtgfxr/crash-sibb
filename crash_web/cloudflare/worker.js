@@ -340,9 +340,9 @@ async function adminOverview(env) {
 async function adminReport(env, url) {
   const validDate = value => /^\d{4}-\d{2}-\d{2}$/.test(value || '') ? value : null;
   const from = validDate(url.searchParams.get('from')), to = validDate(url.searchParams.get('to'));
-  const where = [], params = [];
+  const where = ["r.status = 'CRASHED'"], params = [];
   if (from) { where.push("datetime(r.crashed_at / 1000, 'unixepoch') >= datetime(?)"); params.push(`${from} 00:00:00`); }
-  if (to) { where.push("datetime(r.crashed_at / 1000, 'unixepoch') < datetime(?)"); params.push(`${to} 00:00:00`); }
+  if (to) { where.push("datetime(r.crashed_at / 1000, 'unixepoch') < datetime(?, '+1 day')"); params.push(`${to} 00:00:00`); }
   const filter = where.length ? `WHERE ${where.join(' AND ')}` : '';
   const [summary, players, daily] = await Promise.all([
     first(env.DB, `SELECT COUNT(DISTINCT r.id) AS rounds, COUNT(b.id) AS bets, COALESCE(SUM(b.stake_milli),0) AS staked,
@@ -364,7 +364,7 @@ async function adminReport(env, url) {
 }
 async function adminRounds(env, url) {
   const limit = Math.max(1, Math.min(100, Number(url.searchParams.get('limit')) || 50));
-  const rounds = await all(env.DB, `SELECT r.id,r.round_code AS code,r.status,r.crash_point AS crashPoint,r.started_at,r.crashed_at,
+  const rounds = await all(env.DB, `SELECT r.id,r.round_code AS code,r.status,CASE WHEN r.status='CRASHED' THEN r.crash_point END AS crashPoint,r.started_at,r.crashed_at,
     r.total_bets_milli/1000.0 AS totalBets,r.total_payouts_milli/1000.0 AS totalPayouts,COUNT(b.id) AS betCount
     FROM rounds r LEFT JOIN bets b ON b.round_id=r.id GROUP BY r.id ORDER BY r.id DESC LIMIT ?`, [limit]);
   return json({ rounds });

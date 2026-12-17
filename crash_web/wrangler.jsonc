@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "crash-lab-educational",
+  "name": "crash-sibb",
   "main": "cloudflare/worker.js",
   "compatibility_date": "2025-05-05",
   "workers_dev": true,
