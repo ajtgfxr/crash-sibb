@@ -20,7 +20,7 @@ const TEXT = {
     crashedAt:'The flight ended at {x}×', takeoff:'Take-off in {s}s', pausedNote:'An administrator paused the simulation.',
     signNote:'Sign in to join the next round. Demo credits have no monetary value.', openNote:'Betting is open. Place one demo bet for this round.',
     flyNote:'Cash out before the flight ends.', waitNote:'Waiting for the next round.', wonNote:'Exited at {x}× — {m} returned.', lostNote:'This flight ended before you exited.',
-    noBets:'No bets in this round yet.', playing:'In play', waiting:'Waiting', lost:'Lost', welcome:'Welcome to the demo simulation.', signedOut:'Signed out.', betToast:'Demo bet placed. Good luck.',
+    noBets:'No bets in this round yet.', playing:'In play', waiting:'Waiting', lost:'Lost', welcome:'Welcome to the demo simulation.', signedOut:'Signed out.', betToast:'Bet Placed !',
     loading:'Loading account details…', since:'Member since', rounds:'Rounds', wins:'Successful exits', activity:'Demo credit activity', noActivity:'No activity yet', you:'(you)', won:'You won', net:'Your net result', previewStake:'Stake', previewReturn:'Possible return', round:'Round', ready:'Ready',
      quickAccount:'Create instant demo account', quickAccountHint:'Creates a new demo account and shows its login details once.', demoIntroTitle:'Start with a free demo', demoIntroCopy:'Watch the practice round, then create an instant demo account for your first bet.', accountReady:'Your account is ready', saveCredentials:'Save these login details now. The password will not be shown again.', loginIdLabel:'Login ID', playerIdLabel:'Player ID', passwordLabel:'Password', copyCredentials:'Copy login details', confirmAndPlay:'Okay, enter and play', credentialsCopied:'Login details copied.' },
   ar: { balance:'الرصيد:', sound:'الصوت', motion:'تقليل الحركة', admin:'الإدارة', signIn:'تسجيل الدخول', logout:'خروج', min:'أقل', max:'أقصى',
@@ -31,7 +31,7 @@ const TEXT = {
     crashedAt:'انتهت الرحلة عند {x}×', takeoff:'الإقلاع بعد {s} ث', pausedNote:'المدير أوقف المحاكاة مؤقتًا.',
     signNote:'سجّل الدخول لتشارك في الجولة القادمة. النقاط ليس لها قيمة مالية.', openNote:'الرهان مفتوح. رهان تجريبي واحد في كل جولة.',
     flyNote:'اسحب قبل انتهاء الرحلة.', waitNote:'في انتظار الجولة القادمة.', wonNote:'سحبت عند {x}× — استرددت {m}.', lostNote:'انتهت الرحلة قبل أن تسحب.',
-    noBets:'لا توجد رهانات في هذه الجولة.', playing:'في اللعب', waiting:'منتظر', lost:'خسر', welcome:'أهلًا بك في المحاكاة.', signedOut:'تم تسجيل الخروج.', betToast:'تم وضع الرهان. حظ موفق.',
+    noBets:'لا توجد رهانات في هذه الجولة.', playing:'في اللعب', waiting:'منتظر', lost:'خسر', welcome:'أهلًا بك في المحاكاة.', signedOut:'تم تسجيل الخروج.', betToast:'Bet Placed !',
     loading:'جارٍ تحميل الحساب…', since:'عضو منذ', rounds:'الجولات', wins:'مرات السحب الناجح', activity:'حركة النقاط', noActivity:'لا توجد حركة بعد', you:'(أنت)', won:'كسبت', net:'صافي مكسبك أو خسارتك', previewStake:'الرهان', previewReturn:'العائد المتوقع', round:'الجولة', ready:'جاهز',
      quickAccount:'إنشاء حساب تجريبي تلقائي', quickAccountHint:'ينشئ حسابًا تجريبيًا جديدًا ويعرض بيانات الدخول مرة واحدة.', demoIntroTitle:'ابدأ بجولة تجريبية مجانية', demoIntroCopy:'شاهد الجولة التجريبية ثم أنشئ حسابًا فوريًا لأول رهان لك.', accountReady:'حسابك جاهز', saveCredentials:'احفظ بيانات الدخول الآن؛ كلمة المرور لن تظهر مرة أخرى.', loginIdLabel:'معرّف الدخول', playerIdLabel:'رقم اللاعب', passwordLabel:'كلمة المرور', copyCredentials:'نسخ بيانات الدخول', confirmAndPlay:'تمام، دخول والعب', credentialsCopied:'تم نسخ بيانات الدخول.' }
 };
@@ -83,7 +83,7 @@ function renderInsights(){
   const level=rounds>=50?'Veteran':rounds>=10?'Explorer':rounds>=1?'Rookie':'New'; $('#levelBadge').textContent=level;
   const badges=$('#badges'); badges.innerHTML=[['First flight',rounds>=1],['Calm exit',wins>=1],['10 rounds',rounds>=10]].map(([name,on])=>`<span class="badge ${on?'unlocked':'locked'}">${on?'✦':'○'} ${name}</span>`).join('');
 }
-async function loadHistory(){try{const data=await api('/api/game/history');state.history=data.rounds||[];renderHistory();}catch(_){}}
+async function loadHistory(){} // history removed from the game screen
 function showFairness(){const r=state.round;$('#fairRound').textContent=r?.code||'—';$('#fairState').textContent=r?.state||'—';$('#fairServer').textContent=r?.serverTime?new Date(r.serverTime).toLocaleTimeString():'—';openModal('fairness');}
 async function shareCurrentRound(){const r=state.round;if(!r)return;const text=`Crash Lab · Round #${r.code}`;try{if(navigator.share)await navigator.share({title:'Crash Lab',text});else{await navigator.clipboard.writeText(text);toast(lang==='ar'?'تم نسخ الجولة للمشاركة':'Round copied to clipboard');}}catch(_){} }
 function renderUser(){
@@ -166,7 +166,7 @@ function drawStage(){
   $('#ringNum').textContent=left.toFixed(1);
   const total=r?Math.max(1,(r.bettingEndsAt-r.startedAt)/1000):1;
   $('#ringFg').style.strokeDashoffset=String(RING*(1-Math.min(1,left/total)));
-  $('#stageNote').textContent=r?.state==='BETTING'?t('takeoff',{s:Math.ceil(left)}):r?.state==='STOPPED'?t('pausedNote'):'';
+  $('#stageNote').textContent=r?.state==='BETTING'?t('takeoff',{s:Math.ceil(left)}):r?.state==='STOPPED'?t('pausedNote'):r?.state==='CRASHED'&&myBet()?.status==='LOST'?(lang==='ar'?`خسرت ${money(myBet().stake)}`:`You lost ${money(myBet().stake)}`):'';
   if(!$('#cashoutBtn').disabled){if($('#cashoutValue'))$('#cashoutValue').textContent=`${m.toFixed(2)}×`;$('#actionValue').textContent=`${m.toFixed(2)}×`;}
 
   const airborne=!!r&&r.state!=='BETTING';
@@ -180,7 +180,7 @@ function drawStage(){
   $('#trailArea').setAttribute('points',airborne?`10,82 ${points.join(' ')} ${tip.x.toFixed(2)},82`:'');
   const crashed=r?.state==='CRASHED'||r?.state==='STOPPED';
   if(!crashed){if($('#shards').firstChild)$('#shards').innerHTML='';}
-  else if(!$('#shards').firstChild)shatter(tip.x.toFixed(1),tip.y.toFixed(1));
+  // calm crash: no shards, the stage just dims
   $('#plane').style.left=`${tip.x}%`;$('#plane').style.bottom=`${100-tip.y}%`;
   $('#planeRot').style.transform=`translate(-50%,-50%) rotate(${-Math.min(28,seconds*3)}deg)`;
 }
