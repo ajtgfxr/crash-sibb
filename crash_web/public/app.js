@@ -98,7 +98,7 @@ function renderControls(){
   const r=state.round, mine=myBet(), phase=r?.state;
   const bettingOpen=phase==='BETTING'&&!mine;
   const canCash=!state.cashBusy&&!state.offline&&phase==='FLYING'&&mine?.status==='ACTIVE';
-  const canRebet=!!state.user&&!state.offline&&phase==='BETTING'&&!mine&&state.rebetReady;
+  const canRebet=false; // always a normal Place Bet button
   const action=$('#actionBtn'), label=$('#actionLabel'), value=$('#actionValue');
   const left=phase==='BETTING'&&r ? Math.max(0,(r.bettingEndsAt-serverNow())/1000) : 0;
   action.disabled=state.betBusy||state.cashBusy||state.offline||(!state.user&&!mine)||(!bettingOpen&&!canCash&&!canRebet);
@@ -189,11 +189,7 @@ function height(v){return 18+Math.log(Math.max(1,v))/Math.log(MAX_MULTIPLIER)*62
 function renderGuides(){
   $('#guides').innerHTML=[2,3,5,10,25].filter(v=>v<=MAX_MULTIPLIER).map(v=>`<div class="guide" style="bottom:${height(v).toFixed(2)}%"><span>${v}x</span></div>`).join('');
 }
-function winPop(amount,x){
-  const el=$('#winPop');el.innerHTML=`<b>+${money(amount)}</b><span dir="ltr">${Number(x).toFixed(2)}×</span>`;
-  const p=$('#winParticles');p.innerHTML=Array.from({length:24},(_,i)=>`<i style="--i:${i};--dx:${Math.round(Math.random()*180-90)}px;--dy:${Math.round(Math.random()*150+50)}px"></i>`).join('');
-  el.classList.add('show');p.classList.add('show');clearTimeout(state.winTimer);state.winTimer=setTimeout(()=>{el.classList.remove('show');p.classList.remove('show')},1800);
-}
+function winPop(){} // no pop-up on cash-out; the note under the button shows the result
 function frame(){drawStage();requestAnimationFrame(frame);}
 
 function renderRound(r){
