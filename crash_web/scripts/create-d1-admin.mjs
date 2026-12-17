@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 const args = process.argv.slice(2);
 const target = args.includes('--remote') ? 'remote' : args.includes('--local') ? 'local' : null;
 const dbArg = args.indexOf('--db');
-const database = dbArg >= 0 ? args[dbArg + 1] : 'crash-lab-db';
+const database = dbArg >= 0 ? args[dbArg + 1] : 'cr';
 if (!target || !database || database.startsWith('--')) {
   console.error('Usage: node scripts/create-d1-admin.mjs --local|--remote [--db database-name]');
   process.exit(2);
@@ -52,8 +52,8 @@ function toBase64(bytes) { return Buffer.from(bytes).toString('base64'); }
 async function passwordHash(password) {
   const salt = randomBytes(16);
   const key = await webcrypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
-  const bits = await webcrypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations: 150000, hash: 'SHA-256' }, key, 256);
-  return `pbkdf2-sha256$150000$${toBase64(salt)}$${toBase64(new Uint8Array(bits))}`;
+  const bits = await webcrypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations: 100000, hash: 'SHA-256' }, key, 256);
+  return `pbkdf2-sha256$100000$${toBase64(salt)}$${toBase64(new Uint8Array(bits))}`;
 }
 
 let tempDir;

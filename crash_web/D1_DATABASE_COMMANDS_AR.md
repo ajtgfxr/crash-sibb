@@ -10,7 +10,7 @@ npx wrangler login
 npm run cf:db:create
 ```
 
-انسخ UUID الذي يعرضه أمر الإنشاء، وافتح `wrangler.jsonc`. استبدل قيمة `database_id` التجريبية بالـUUID الحقيقي. احتفظ باسم القاعدة `crash-lab-db` أو حدّث أسماء الأوامر إذا غيّرته.
+انسخ UUID الذي يعرضه أمر الإنشاء، وافتح `wrangler.jsonc`. استبدل قيمة `database_id` التجريبية بالـUUID الحقيقي. احتفظ باسم القاعدة `cr` أو حدّث أسماء الأوامر إذا غيّرته.
 
 ## إنشاء الجداول على قاعدة Cloudflare
 
@@ -49,11 +49,11 @@ npm run cf:dev
 هذه هي الأوامر المكافئة عند الحاجة:
 
 ```bash
-npx wrangler d1 create crash-lab-db
-npx wrangler d1 migrations apply crash-lab-db --local
-npx wrangler d1 migrations apply crash-lab-db --remote
-npx wrangler d1 execute crash-lab-db --local --command "SELECT name FROM sqlite_master WHERE type='table';"
-npx wrangler d1 execute crash-lab-db --remote --command "SELECT name FROM sqlite_master WHERE type='table';"
+npx wrangler d1 create cr
+npx wrangler d1 migrations apply cr --local
+npx wrangler d1 migrations apply cr --remote
+npx wrangler d1 execute cr --local --command "SELECT name FROM sqlite_master WHERE type='table';"
+npx wrangler d1 execute cr --remote --command "SELECT name FROM sqlite_master WHERE type='table';"
 ```
 
 طبّق migrations قبل إنشاء حساب المدير. حدّث `database_id` قبل أي أمر بعيد. لا تستخدم أوامر `--remote` إذا لم تكن قد تحققت من حساب Cloudflare ومعرّف القاعدة.

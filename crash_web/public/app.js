@@ -1,7 +1,7 @@
 const $ = s => document.querySelector(s);
 const audio = window.crashAudio;
 const GROWTH_RATE = 0.14, MIN_BET = 5, MAX_BET = 5000, MAX_MULTIPLIER = 25, RING = 175.93;
-const state = { user:null, round:null, roundKey:'', offset:0, polledAt:0, history:[], toastTimer:null, lossRound:null, betBusy:false, cashBusy:false, offline:false, authMode:'login' };
+const state = { user:null, round:null, roundKey:'', offset:0, polledAt:0, toastTimer:null, lossRound:null, betBusy:false, cashBusy:false, offline:false, authMode:'login' };
 
 // localStorage can throw in private mode; the game must keep running.
 const store = {
@@ -11,7 +11,7 @@ const store = {
 let lang = store.get('crashlab.lang') === 'ar' ? 'ar' : 'en';
 
 const TEXT = {
-  en: { balance:'Balance:', sound:'Sound', motion:'Reduced Motion', admin:'Admin', signIn:'Sign in', logout:'Logout', previous:'Previous', min:'Min', max:'Max',
+  en: { balance:'Balance:', sound:'Sound', motion:'Reduced Motion', admin:'Admin', signIn:'Sign in', logout:'Logout', min:'Min', max:'Max',
     autoLabel:'Auto cash-out at', cashOut:'Cash Out', liveBets:'Live Bets', totalBets:'Total Bets', returned:'Returned', player:'Player', stake:'Stake', result:'Result',
     footer:'Educational simulation — demo credits only. No real money, deposits or withdrawals.', createAccount:'Create account', username:'Username', password:'Password',
     pwHint:'At least 10 characters.', account:'Account', guest:'Guest', placeBet:'Place Bet', betPlaced:'Bet Placed ✓', autoOff:'off (e.g. 2.50)',
@@ -20,8 +20,8 @@ const TEXT = {
     signNote:'Sign in to join the next round. Demo credits have no monetary value.', openNote:'Betting is open. Place one demo bet for this round.',
     flyNote:'Cash out before the flight ends.', waitNote:'Waiting for the next round.', wonNote:'Exited at {x}× — {m} returned.', lostNote:'This flight ended before you exited.',
     noBets:'No bets in this round yet.', playing:'In play', waiting:'Waiting', lost:'Lost', welcome:'Welcome to the demo simulation.', signedOut:'Signed out.', betToast:'Demo bet placed. Good luck.',
-    loading:'Loading account details…', since:'Member since', rounds:'Rounds', wins:'Successful exits', activity:'Demo credit activity', noActivity:'No activity yet' },
-  ar: { balance:'الرصيد:', sound:'الصوت', motion:'تقليل الحركة', admin:'الإدارة', signIn:'تسجيل الدخول', logout:'خروج', previous:'السابق', min:'أقل', max:'أقصى',
+    loading:'Loading account details…', since:'Member since', rounds:'Rounds', wins:'Successful exits', activity:'Demo credit activity', noActivity:'No activity yet', you:'(you)', won:'You won', net:'Your net result' },
+  ar: { balance:'الرصيد:', sound:'الصوت', motion:'تقليل الحركة', admin:'الإدارة', signIn:'تسجيل الدخول', logout:'خروج', min:'أقل', max:'أقصى',
     autoLabel:'سحب تلقائي عند', cashOut:'اسحب', liveBets:'الرهانات الحالية', totalBets:'إجمالي الرهانات', returned:'المسترد', player:'اللاعب', stake:'الرهان', result:'النتيجة',
     footer:'محاكاة تعليمية بنقاط تجريبية فقط. لا توجد أموال حقيقية أو إيداع أو سحب.', createAccount:'حساب جديد', username:'اسم المستخدم', password:'كلمة المرور',
     pwHint:'10 أحرف على الأقل.', account:'الحساب', guest:'زائر', placeBet:'راهن', betPlaced:'تم الرهان ✓', autoOff:'بدون (مثال 2.50)',
@@ -30,7 +30,7 @@ const TEXT = {
     signNote:'سجّل الدخول لتشارك في الجولة القادمة. النقاط ليس لها قيمة مالية.', openNote:'الرهان مفتوح. رهان تجريبي واحد في كل جولة.',
     flyNote:'اسحب قبل انتهاء الرحلة.', waitNote:'في انتظار الجولة القادمة.', wonNote:'سحبت عند {x}× — استرددت {m}.', lostNote:'انتهت الرحلة قبل أن تسحب.',
     noBets:'لا توجد رهانات في هذه الجولة.', playing:'في اللعب', waiting:'منتظر', lost:'خسر', welcome:'أهلًا بك في المحاكاة.', signedOut:'تم تسجيل الخروج.', betToast:'تم وضع الرهان. حظ موفق.',
-    loading:'جارٍ تحميل الحساب…', since:'عضو منذ', rounds:'الجولات', wins:'مرات السحب الناجح', activity:'حركة النقاط', noActivity:'لا توجد حركة بعد' }
+    loading:'جارٍ تحميل الحساب…', since:'عضو منذ', rounds:'الجولات', wins:'مرات السحب الناجح', activity:'حركة النقاط', noActivity:'لا توجد حركة بعد', you:'(أنت)', won:'كسبت', net:'صافي مكسبك أو خسارتك' }
 };
 const t = (key, vars={}) => String(TEXT[lang][key] ?? key).replace(/\{(\w)\}/g, (_,k) => vars[k]);
 const fmtCredits = n => Number(n || 0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:3});
@@ -38,12 +38,17 @@ const money = n => `${fmtCredits(n)} CR`;
 const escapeHtml = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const serverNow = () => Date.now() + state.offset;
 
+const ERRORS_AR={'Please sign in':'سجّل الدخول أولًا','Betting is closed':'الرهان مقفول، استنى الجولة الجاية','Not enough demo credits':'رصيدك لا يكفي',
+  'You already placed a bet this round':'راهنت بالفعل في هذه الجولة','Too late — the plane has crashed':'متأخر، الطائرة تحطمت','No active bet to cash out':'لا يوجد رهان تسحبه','The round is not flying':'الطائرة ليست في الجو',
+  'Bet must be between 5 and 5,000 demo credits (up to 3 decimal places)':'الرهان من 5 إلى 5,000 نقطة','Auto cash-out value is outside the allowed range':'السحب التلقائي من 1.01 إلى 25',
+  'That username is already in use':'اسم المستخدم مستخدم بالفعل','Incorrect login details or account unavailable':'بيانات الدخول غلط أو الحساب موقوف',
+  'Too many requests. Please wait and try again.':'طلبات كتير، استنى شوية وحاول تاني','Username must be 3–20 letters, numbers or _. Password must be 10–128 characters.':'اسم المستخدم 3–20 حرف إنجليزي أو رقم أو _ ، وكلمة المرور 10 أحرف على الأقل'};
 async function api(url, options={}) {
   const controller = new AbortController(), timer = setTimeout(()=>controller.abort(), 10000);
   try{
     const response = await fetch(url,{credentials:'same-origin',headers:{'Content-Type':'application/json'},signal:controller.signal,...options});
     const data = await response.json().catch(()=>({error:'Unexpected server response'}));
-    if(!response.ok) throw new Error(data.error||`Request failed (${response.status})`);
+    if(!response.ok) throw new Error((lang==='ar'&&ERRORS_AR[data.error])||data.error||`Request failed (${response.status})`);
     return data;
   } finally { clearTimeout(timer); }
 }
@@ -67,6 +72,8 @@ function renderControls(){
   const canCash=!state.cashBusy&&!state.offline&&phase==='FLYING'&&mine?.status==='ACTIVE';
   $('#cashoutBtn').disabled=!canCash;
   if(!canCash)$('#cashoutValue').textContent='';
+  const showCash=phase==='FLYING'&&mine?.status==='ACTIVE';
+  $('#cashoutBtn').classList.toggle('hidden',!showCash);$('#betBtn').classList.toggle('hidden',showCash);
   const note=$('#controlNote');
   note.className='note'+(mine?.status==='CASHED_OUT'?' win':mine?.status==='LOST'?' lose':'');
   note.textContent=mine?.status==='CASHED_OUT'?t('wonNote',{x:Number(mine.cashoutMultiplier).toFixed(2),m:money(mine.payout)})
@@ -78,11 +85,23 @@ function renderBets(){
   const r=state.round, bets=r?.bets||[];
   $('#liveCount').textContent=`(${bets.length})`;
   $('#totalStaked').textContent=fmtCredits(bets.reduce((s,b)=>s+b.stake,0));
-  $('#totalReturned').textContent=fmtCredits(bets.reduce((s,b)=>s+(b.payout||0),0));
+  const returned=bets.reduce((s,b)=>s+(b.payout||0),0);
+  $('#totalReturned').textContent=(returned?'+':'')+fmtCredits(returned);$('#totalReturned').parentElement.classList.toggle('st-win',returned>0);
   $('#manifest').innerHTML=bets.length?bets.map(b=>{
     const [cls,label]=b.status==='CASHED_OUT'?['st-win',`${Number(b.cashoutMultiplier).toFixed(2)}×`]:b.status==='LOST'?['st-lost',t('lost')]:['st-play',t(r.state==='BETTING'?'waiting':'playing')];
-    return `<div class="bet-row${b.isMe?' me':''}"><span class="who">${escapeHtml(b.displayId||'—')}</span><span class="amt">${fmtCredits(b.stake)}</span><span class="${cls}">${label}</span></div>`;
+    const row=b.status==='CASHED_OUT'?' won':b.status==='LOST'?' out':'';
+    return `<div class="bet-row${row}${b.isMe?' me':''}"><span class="who" dir="ltr">${escapeHtml(b.displayId||'—')}${b.isMe?' '+t('you'):''}</span><span class="amt">${fmtCredits(b.stake)}</span><span class="${cls}">${label}</span></div>`;
   }).join(''):`<div class="empty">${t('noBets')}</div>`;
+}
+
+// The plane breaks into blue pieces that stay until the next round.
+function shatter(x,y){
+  let html='';
+  for(let i=0;i<28;i++){
+    const size=9+Math.random()*19, tx=Math.random()*94+3, ty=Math.random()*90+5;
+    html+=`<i class="shard s${i%3}" style="--x:${x}%;--y:${y}%;--tx:${tx}%;--ty:${ty}%;--r:${Math.round(Math.random()*540-270)}deg;width:${size}px;height:${size}px"></i>`;
+  }
+  $('#shards').innerHTML=html;
 }
 
 // Smooth flight animation between server polls.
@@ -94,33 +113,39 @@ function drawStage(){
   let m=1;
   if(r?.state==='FLYING'){
     // Never run more than half a second ahead of the last server answer.
-    const now=Math.min(serverNow(),state.polledAt+500);
+    const now=Math.min(serverNow(),state.polledAt+900);
     m=Math.max(r.multiplier,Math.min(MAX_MULTIPLIER,Math.exp(GROWTH_RATE*Math.max(0,now-r.bettingEndsAt)/1000)));
   } else if(r?.crashPoint) m=r.crashPoint;
-  $('#multiplier').textContent=`${m.toFixed(2)}x`;
+  const mult=$('#multiplier');mult.textContent=`${m.toFixed(2)}x`;
+  mult.classList.toggle('mid',m>=2&&m<10);mult.classList.toggle('top',m>=10);
   const left=r?.state==='BETTING'?Math.max(0,(r.bettingEndsAt-serverNow())/1000):0;
   $('#ringNum').textContent=left.toFixed(1);
   const total=r?Math.max(1,(r.bettingEndsAt-r.startedAt)/1000):1;
   $('#ringFg').style.strokeDashoffset=String(RING*(1-Math.min(1,left/total)));
-  $('#word').textContent=r?.crashPoint?t('crashedAt',{x:m.toFixed(2)}):'';
   $('#stageNote').textContent=r?.state==='BETTING'?t('takeoff',{s:Math.ceil(left)}):r?.state==='STOPPED'?t('pausedNote'):'';
   if(!$('#cashoutBtn').disabled)$('#cashoutValue').textContent=`${m.toFixed(2)}×`;
 
   const airborne=!!r&&r.state!=='BETTING';
   const seconds=airborne?Math.log(m)/GROWTH_RATE:0;
-  const span=Math.max(8,seconds*1.15), top=Math.max(2,m*1.2);
-  const point=s=>({x:8+(s/span)*84, y:90-((Math.exp(GROWTH_RATE*s)-1)/(top-1))*42});
+  const span=Math.max(6,seconds*1.3);
+  const point=s=>({x:10+(s/span)*84, y:100-height(Math.exp(GROWTH_RATE*s))});
+  const tip=point(seconds);
   const points=[];
   for(let i=0;i<=30;i++){const p=point(seconds*i/30);points.push(`${p.x.toFixed(2)},${p.y.toFixed(2)}`);}
-  const tip=point(seconds);
   $('#trailLine').setAttribute('points',airborne?points.join(' '):'');
-  $('#trailArea').setAttribute('points',airborne?`8,90 ${points.join(' ')} ${tip.x.toFixed(2)},90`:'');
+  $('#trailArea').setAttribute('points',airborne?`10,82 ${points.join(' ')} ${tip.x.toFixed(2)},82`:'');
+  const crashed=r?.state==='CRASHED'||r?.state==='STOPPED';
+  if(!crashed){if($('#shards').firstChild)$('#shards').innerHTML='';}
+  else if(!$('#shards').firstChild)shatter(tip.x.toFixed(1),tip.y.toFixed(1));
   $('#plane').style.left=`${tip.x}%`;$('#plane').style.bottom=`${100-tip.y}%`;
   $('#planeRot').style.transform=`translate(-50%,-50%) rotate(${-Math.min(28,seconds*3)}deg)`;
-  const step=[0.5,1,2,5,10].find(s=>(top-1)/s<=4)||10;
-  let guides='';
-  for(let v=1+step;v<top;v+=step)guides+=`<div class="guide" style="bottom:${(10+((v-1)/(top-1))*42).toFixed(2)}%"><span>${v.toFixed(step<1?1:0)}x</span></div>`;
-  if($('#guides').innerHTML!==guides)$('#guides').innerHTML=guides;
+}
+// Height of a multiplier on the stage, in percent from the bottom (log scale).
+function height(v){return 18+Math.log(Math.max(1,v))/Math.log(MAX_MULTIPLIER)*62;}
+$('#guides').innerHTML=[2,3,5,10,25].map(v=>`<div class="guide" style="bottom:${height(v).toFixed(2)}%"><span>${v}x</span></div>`).join('');
+function winPop(amount,x){
+  const el=$('#winPop');el.innerHTML=`<b>${t('won')} +${money(amount)}</b><span dir="ltr">${Number(x).toFixed(2)}×</span>`;
+  el.classList.add('show');clearTimeout(state.winTimer);state.winTimer=setTimeout(()=>el.classList.remove('show'),1800);
 }
 function frame(){drawStage();requestAnimationFrame(frame);}
 
@@ -135,8 +160,9 @@ function renderRound(r){
   const mine=myBet();
   if(mine?.status==='LOST'&&state.lossRound!==r.id){state.lossRound=r.id;setTimeout(()=>audio?.action('lose'),750);}
   renderControls();renderBets();
+  if(mine?.status==='CASHED_OUT'&&state.winRound!==r.id){state.winRound=r.id;winPop(mine.payout,mine.cashoutMultiplier);}
   const key=`${r.id}:${r.state}:${mine?.status||''}`;
-  if(key!==state.roundKey){state.roundKey=key;loadHistory();refreshAccount();}
+  if(key!==state.roundKey){state.roundKey=key;refreshAccount();}
 }
 
 async function refreshMe(){const data=await api('/api/auth/me');state.user=data.user;renderUser();renderControls();}
@@ -144,18 +170,21 @@ async function refreshAccount(){
   if(!state.user)return;
   try{const data=await api('/api/account/summary');if(state.user){state.user.credits=data.user.credits;renderUser();}}catch(_){}
 }
+// Every request counts against the hosting quota: poll fast only while it matters.
+function pollDelay(){
+  if(document.hidden)return 15000;
+  if(state.offline)return 3000;
+  const r=state.round;
+  if(r?.state==='FLYING')return 700;
+  if(r?.state==='BETTING')return Math.max(300,Math.min(1500,r.bettingEndsAt-serverNow()));
+  return 1200;
+}
 async function poll(){
+  state.pollTimer=null;
   try{const r=await api('/api/game/state');state.offline=false;renderRound(r);}
   catch(_){state.offline=true;renderControls();}
-  finally{setTimeout(poll,state.offline?1500:300);}
+  finally{state.pollTimer=setTimeout(poll,pollDelay());}
 }
-function renderHistory(){
-  $('#recent').innerHTML=state.history.slice(0,12).map(r=>`<span class="tag ${r.crashPoint>=3?'high':r.crashPoint<1.5?'low':''}">${Number(r.crashPoint).toFixed(2)}×</span>`).join('')||'<span class="muted">—</span>';
-}
-async function loadHistory(){
-  try{const data=await api('/api/game/history');state.history=data.rounds||[];renderHistory();}catch(_){}
-}
-
 function setAuthMode(mode){
   state.authMode=mode;
   document.querySelectorAll('[data-auth-tab]').forEach(b=>b.classList.toggle('selected',b.dataset.authTab===mode));
@@ -184,7 +213,7 @@ async function cashout(){
   if($('#cashoutBtn').disabled)return;
   state.cashBusy=true;renderControls();
   try{const data=await api('/api/game/cashout',{method:'POST',body:'{}'});
-    state.user.credits=data.balance;renderUser();renderRound(data.state);audio?.action('cashout');toast(t('wonNote',{x:Number(data.multiplier).toFixed(2),m:money(data.payout)}));}
+    state.user.credits=data.balance;renderUser();renderRound(data.state);audio?.action('cashout');}
   catch(e){toast(e.message,true);}
   finally{state.cashBusy=false;renderControls();}
 }
@@ -193,7 +222,7 @@ async function showAccount(){
   openModal('account');$('#accountDetails').textContent=t('loading');
   try{const data=await api('/api/account/summary');
     const entries=data.ledger.map(x=>`<tr><td>${escapeHtml(x.reason.replaceAll('_',' '))}</td><td dir="ltr">${x.amount>0?'+':''}${money(x.amount)}</td></tr>`).join('');
-    $('#accountDetails').innerHTML=`<p><b>${escapeHtml(data.user.username)}</b> · ${t('since')} ${escapeHtml(data.user.created_at)}</p><p>${t('rounds')}: ${Number(data.stats.rounds||0)} &nbsp; ${t('wins')}: ${Number(data.stats.wins||0)}</p><h3>${t('activity')}</h3><table>${entries||`<tr><td>${t('noActivity')}</td></tr>`}</table>`;
+    $('#accountDetails').innerHTML=`<p><b>${escapeHtml(data.user.username)}</b> · ${t('since')} ${escapeHtml(data.user.created_at)}</p><p>${t('rounds')}: ${Number(data.stats.rounds||0)} &nbsp; ${t('wins')}: ${Number(data.stats.wins||0)}</p><p>${t('net')}: <b dir="ltr">${data.stats.net>0?'+':''}${money(data.stats.net||0)}</b></p><h3>${t('activity')}</h3><table>${entries||`<tr><td>${t('noActivity')}</td></tr>`}</table>`;
   }catch(e){$('#accountDetails').textContent=e.message;}
 }
 
@@ -203,7 +232,7 @@ function setLanguage(next){
   document.querySelectorAll('[data-i]').forEach(el=>el.textContent=t(el.dataset.i));
   $('#langToggle').textContent=lang==='ar'?'English':'العربية';
   $('#autoCashout').placeholder=t('autoOff');
-  setAuthMode(state.authMode);renderUser();renderControls();renderBets();renderHistory();
+  setAuthMode(state.authMode);renderUser();renderControls();renderBets();
 }
 const updateAudioButton=()=>$('#soundToggle').setAttribute('aria-pressed',String(audio?.enabled!==false));
 function setMotion(on){document.documentElement.classList.toggle('reduced-motion',on);$('#motionToggle').setAttribute('aria-pressed',String(on));}
@@ -223,6 +252,7 @@ document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',
 $('#betBtn').addEventListener('click',placeBet);
 $('#cashoutBtn').addEventListener('click',cashout);
 document.querySelectorAll('[data-stake]').forEach(b=>b.addEventListener('click',()=>setStake(b.dataset.stake)));
+document.querySelectorAll('[data-amount]').forEach(b=>b.addEventListener('click',()=>$('#stake').value=b.dataset.amount));
 document.querySelectorAll('[data-auto]').forEach(b=>b.addEventListener('click',()=>$('#autoCashout').value=b.dataset.auto));
 $('#soundToggle').addEventListener('click',toggleSound);
 $('#motionToggle').addEventListener('click',()=>{const on=!document.documentElement.classList.contains('reduced-motion');setMotion(on);store.set('crashlab.reducedMotion',on?'on':'off');});
@@ -236,6 +266,7 @@ document.addEventListener('keydown',e=>{
   if(!$('#cashoutBtn').disabled)cashout();else placeBet();
 });
 
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&state.pollTimer){clearTimeout(state.pollTimer);state.pollTimer=null;poll();}});
 setMotion(store.get('crashlab.reducedMotion')==='on');
 updateAudioButton();setLanguage(lang);
-refreshMe().catch(()=>{});loadHistory();poll();frame();
+refreshMe().catch(()=>{});poll();frame();
