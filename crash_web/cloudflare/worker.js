@@ -493,6 +493,21 @@ export default {
     }
     const response = await env.ASSETS.fetch(request);
     const headers = new Headers(response.headers);
+    const pathname = new URL(request.url).pathname.toLowerCase();
+    const contentTypes = {
+      '.css': 'text/css; charset=UTF-8',
+      '.js': 'application/javascript; charset=UTF-8',
+      '.html': 'text/html; charset=UTF-8',
+      '.json': 'application/json; charset=UTF-8',
+      '.svg': 'image/svg+xml',
+      '.png': 'image/png',
+      '.jpg': 'image/jpeg',
+      '.jpeg': 'image/jpeg',
+      '.wav': 'audio/wav',
+      '.ttf': 'font/ttf'
+    };
+    const extension = Object.keys(contentTypes).find(value => pathname.endsWith(value));
+    if (extension) headers.set('Content-Type', contentTypes[extension]);
     for (const [name, value] of Object.entries(securityHeaders)) headers.set(name, value);
     return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
   }
