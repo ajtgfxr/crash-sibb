@@ -1,9 +1,9 @@
 const SCALE = 1000;
 const RETURN_RATE = 0.70;
-const GROWTH_RATE = 0.14;
+export const GROWTH_RATE = 0.14;
 const MAX_MULTIPLIER = 25;
 const BETTING_MS = 6300;
-const RESULT_MS = 2500;
+export const RESULT_MS = 2500;
 
 const statement = (db, sql, values = []) => db.prepare(sql).bind(...values);
 const first = (db, sql, values = []) => statement(db, sql, values).first();
