@@ -1,4 +1,5 @@
 import { publicRound, syncGame, multiplierAt, GROWTH_RATE, RESULT_MS } from './game.js';
+import { handleApple } from './apple.js';
 
 const SCALE = 1000;
 const MIN_BET_MILLI = 5000;
@@ -86,7 +87,8 @@ async function getUser(request, env) {
   const sid = cookieValue(request, 'crash_sid');
   if (!sid) return null;
   const sidHash = await sha256(sid);
-  const row = await first(env.DB, `SELECT u.id, u.username, u.display_id, u.role, u.credits_milli, u.is_active
+  const row = await first(env.DB, `SELECT u.id, u.username, u.display_id, u.role, u.credits_milli, u.is_active, u.play_mode,
+      COALESCE((SELECT balance_milli FROM real_wallet rw WHERE rw.user_id=u.id), 0) AS real_balance_milli
     FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.sid_hash = ? AND s.expires_at > ?`, [sidHash, Date.now()]);
   if (!row || !row.is_active) {
     await statement(env.DB, 'DELETE FROM sessions WHERE sid_hash = ?', [sidHash]).run();
@@ -101,7 +103,8 @@ function publicUser(user) {
     username: user.username,
     displayId: user.display_id,
     role: user.role,
-    credits: Number(user.credits_milli || 0) / SCALE,
+    credits: Number(user.play_mode === 'real' ? (user.real_balance_milli || 0) : (user.credits_milli || 0)) / SCALE,
+    mode: user.play_mode === 'real' ? 'real' : 'demo',
     mustChangePassword: false
   };
 }
@@ -223,7 +226,8 @@ async function register(request, env) {
     fail('Username must be 3–20 letters, numbers or _. Password must be 10–128 characters.', 400);
   }
   await insertPlayer(env, username, password);
-  const user = await first(env.DB, 'SELECT * FROM users WHERE username = ? COLLATE NOCASE', [username]);
+  const user = await first(env.DB, `SELECT u.*, COALESCE((SELECT balance_milli FROM real_wallet rw WHERE rw.user_id=u.id),0) AS real_balance_milli
+    FROM users u WHERE u.username = ? COLLATE NOCASE`, [username]);
   const sid = await createSession(env, user.id);
   return json({ user: publicUser(user) }, 201, { 'Set-Cookie': sessionCookie(request, sid) });
 }
@@ -246,7 +250,8 @@ async function login(request, env) {
   const { username, password } = body || {};
   if (typeof username !== 'string' || typeof password !== 'string' || username.length > 20 || password.length > 128) fail('Enter your username and password', 400);
   await rateLimit(request, env, 'auth-account', 10, 15 * 60 * 1000, username);
-  const user = await first(env.DB, 'SELECT * FROM users WHERE username = ? COLLATE NOCASE', [username]);
+  const user = await first(env.DB, `SELECT u.*, COALESCE((SELECT balance_milli FROM real_wallet rw WHERE rw.user_id=u.id),0) AS real_balance_milli
+    FROM users u WHERE u.username = ? COLLATE NOCASE`, [username]);
   // Verify a fixed dummy hash for unknown users to reduce username-enumeration timing signals.
   const validPassword = await verifyPassword(password, user?.password_hash || DUMMY_PASSWORD_HASH);
   if (!user || !user.is_active || !validPassword) fail('Incorrect login details or account unavailable', 401);
@@ -273,48 +278,54 @@ async function cachedHistory(env, limit) {
 
 async function placeBet(request, env, user) {
   requireAuth(user);
-  const limited = rateLimit(request, env, 'game-action', 50, 60 * 1000);
-  limited.catch(() => {});
+  const limited = rateLimit(request, env, 'game-action', 50, 60 * 1000, String(user.id));
   const body = await parseBody(request);
   const stakeMilli = creditsToMilli(body?.stake);
-  if (stakeMilli < MIN_BET_MILLI || stakeMilli > MAX_BET_MILLI) fail('Bet must be between 5 and 5,000 demo credits (up to 3 decimal places)');
+  if (stakeMilli < MIN_BET_MILLI || stakeMilli > MAX_BET_MILLI) fail('قيمة اللعب من 5 إلى 5,000 نقطة');
   let auto = null;
   if (body?.autoCashout !== null && body?.autoCashout !== undefined && body?.autoCashout !== '') {
     const value = Number(body.autoCashout);
-    if (!Number.isFinite(value) || value < 1.01 || value > MAX_MULTIPLIER) fail('Auto cash-out value is outside the allowed range');
+    if (!Number.isFinite(value) || value < 1.01 || value > MAX_MULTIPLIER) fail('قيمة السحب التلقائي خارج النطاق');
     auto = Math.round(value * SCALE) / SCALE;
   }
-  const now = Date.now();
-  const [, live] = await Promise.all([limited, first(env.DB, "SELECT id FROM rounds WHERE status = 'BETTING' AND betting_ends_at > ? ORDER BY id DESC LIMIT 1", [now])]);
-  if (!live) fail('Betting is closed');
-  const state = { id: Number(live.id) };
+  const mode = user.play_mode === 'real' ? 'real' : 'demo';
+  if (mode === 'real') {
+    await statement(env.DB, 'INSERT OR IGNORE INTO real_wallet(user_id, balance_milli) VALUES(?, 0)', [user.id]).run();
+  }
+  const [, live] = await Promise.all([
+    limited,
+    first(env.DB, "SELECT id FROM rounds WHERE status = 'BETTING' AND betting_ends_at > ? ORDER BY id DESC LIMIT 1", [Date.now()])
+  ]);
+  if (!live) fail('انتهى وقت استقبال اللعب');
   let inserted;
   try {
-    inserted = await statement(env.DB, `INSERT INTO bets(round_id, user_id, stake_milli, auto_cashout)
-      SELECT ?, ?, ?, ?
+    inserted = await statement(env.DB, `INSERT INTO bets(round_id, user_id, stake_milli, auto_cashout, mode)
+      SELECT ?, ?, ?, ?, ?
       WHERE EXISTS (SELECT 1 FROM rounds WHERE id = ? AND status = 'BETTING' AND betting_ends_at > ?)
-        AND EXISTS (SELECT 1 FROM users WHERE id = ? AND is_active = 1 AND credits_milli >= ?)
+        AND EXISTS (SELECT 1 FROM users WHERE id = ? AND is_active = 1)
+        AND ((? = 'demo' AND EXISTS (SELECT 1 FROM users WHERE id = ? AND credits_milli >= ?))
+          OR (? = 'real' AND EXISTS (SELECT 1 FROM real_wallet WHERE user_id = ? AND balance_milli >= ?)))
         AND NOT EXISTS (SELECT 1 FROM bets WHERE round_id = ? AND user_id = ?)
-        AND (SELECT value FROM game_settings WHERE key = 'reserve_milli') >=
-          COALESCE((SELECT SUM(stake_milli * 24) FROM bets WHERE status = 'ACTIVE'), 0) + (? * 24)
+        AND (? = 'real' OR (SELECT value FROM game_settings WHERE key = 'reserve_milli') >=
+          COALESCE((SELECT SUM(stake_milli * 29) FROM bets WHERE status = 'ACTIVE' AND mode='demo'), 0) + (? * 29))
       RETURNING id`,
-      [state.id, user.id, stakeMilli, auto, state.id, now, user.id, stakeMilli, state.id, user.id, stakeMilli]).first();
+      [live.id, user.id, stakeMilli, auto, mode, live.id, Date.now(), user.id,
+       mode, user.id, stakeMilli, mode, user.id, stakeMilli, live.id, user.id, mode, stakeMilli]).first();
   } catch (error) {
-    if (/unique/i.test(String(error?.message || error))) fail('You already placed a bet this round');
-    if (/virtual reserve/i.test(String(error?.message || error))) fail('The virtual reserve cannot cover all maximum demo profits right now');
+    if (/unique/i.test(String(error?.message || error))) fail('لديك مشاركة بالفعل في هذه الجولة');
+    if (/virtual reserve/i.test(String(error?.message || error))) fail('الخزنة التجريبية لا تغطي الحد الأقصى للعوائد');
     throw error;
   }
   if (!inserted) {
-    const existing = await first(env.DB, 'SELECT status FROM bets WHERE round_id = ? AND user_id = ?', [state.id, user.id]);
-    if (existing) fail('You already placed a bet this round');
-    const current = await first(env.DB, 'SELECT credits_milli, is_active FROM users WHERE id = ?', [user.id]);
-    if (!current?.is_active) fail('Account unavailable', 401);
-    if (Number(current.credits_milli) < stakeMilli) fail('Not enough demo credits');
-    const round = await first(env.DB, 'SELECT status, betting_ends_at FROM rounds WHERE id = ?', [state.id]);
-    if (round?.status !== 'BETTING' || Number(round.betting_ends_at) <= now) fail('Betting is closed');
-    fail('The virtual reserve cannot cover all maximum demo profits right now');
+    const existing = await first(env.DB, 'SELECT status FROM bets WHERE round_id = ? AND user_id = ?', [live.id, user.id]);
+    if (existing) fail('لديك مشاركة بالفعل في هذه الجولة');
+    const current = mode === 'real'
+      ? await first(env.DB, 'SELECT balance_milli AS balance FROM real_wallet WHERE user_id=?', [user.id])
+      : await first(env.DB, 'SELECT credits_milli AS balance FROM users WHERE id=? AND is_active=1', [user.id]);
+    if (!current || Number(current.balance) < stakeMilli) fail('رصيد المحاكاة غير كافٍ');
+    fail('تعذر تسجيل المشاركة؛ حدّث الصفحة وحاول مرة أخرى');
   }
-  const data = await getGameData(env, { fresh: true, extra: [statement(env.DB, 'SELECT * FROM users WHERE id = ?', [user.id])] });
+  const data = await getGameData(env, { fresh: true, extra: [statement(env.DB, `SELECT u.*, COALESCE((SELECT balance_milli FROM real_wallet rw WHERE rw.user_id=u.id),0) AS real_balance_milli FROM users u WHERE u.id = ?`, [user.id])] });
   return json({ user: publicUser(data.extra[0].results[0]), state: toPublic(data, user.id) });
 }
 
@@ -322,7 +333,7 @@ async function cashout(request, env, user) {
   requireAuth(user);
   await rateLimit(request, env, 'game-action', 50, 60 * 1000);
   const now = Date.now();
-  const row = await first(env.DB, `SELECT r.id, r.betting_ends_at, r.crash_point, b.stake_milli, b.auto_cashout
+  const row = await first(env.DB, `SELECT r.id, r.betting_ends_at, r.crash_point, b.stake_milli, b.auto_cashout, b.mode
     FROM rounds r JOIN bets b ON b.round_id = r.id AND b.user_id = ? AND b.status = 'ACTIVE'
     WHERE r.status = 'FLYING' ORDER BY r.id DESC LIMIT 1`, [user.id]);
   if (!row) {
@@ -335,13 +346,17 @@ async function cashout(request, env, user) {
   if (multiplier >= crashPoint) { await syncCoordinator(env).catch(() => {}); fail('Too late — the plane has crashed'); }
   // A configured auto-exit that already passed settles at its own threshold, like the alarm would.
   if (row.auto_cashout != null && Number(row.auto_cashout) < crashPoint && multiplier >= Number(row.auto_cashout)) multiplier = Number(row.auto_cashout);
-  const payout = Math.floor(Number(row.stake_milli) * Math.round(multiplier * SCALE) / SCALE);
+  const basePayout = Math.floor(Number(row.stake_milli) * Math.round(multiplier * SCALE) / SCALE);
+  const payout = row.mode === 'demo' ? Math.floor(basePayout * 1.15) : basePayout;
   if (!payout) fail('No active bet to cash out');
   const updatedBet = await statement(env.DB, `UPDATE bets SET status = 'CASHED_OUT', cashout_multiplier = ?, payout_milli = ?
     WHERE round_id = ? AND user_id = ? AND status = 'ACTIVE' RETURNING id`, [multiplier, payout, row.id, user.id]).first();
   if (!updatedBet) fail('No active bet to cash out');
-  const data = await getGameData(env, { fresh: true, extra: [statement(env.DB, 'SELECT credits_milli FROM users WHERE id = ?', [user.id])] });
-  return json({ payout: payout / SCALE, balance: Number(data.extra[0].results[0].credits_milli) / SCALE, multiplier, state: toPublic(data, user.id) });
+  const data = await getGameData(env, { fresh: true, extra: [statement(env.DB, `SELECT u.credits_milli,
+    COALESCE((SELECT balance_milli FROM real_wallet rw WHERE rw.user_id=u.id),0) AS real_balance_milli
+    FROM users u WHERE u.id = ?`, [user.id])] });
+  const settled = data.extra[0].results[0];
+  return json({ payout: payout / SCALE, balance: Number(row.mode === 'real' ? settled.real_balance_milli : settled.credits_milli) / SCALE, multiplier, state: toPublic(data, user.id) });
 }
 
 async function accountSummary(env, user) {
@@ -368,7 +383,7 @@ async function adminOverview(env) {
   const credits = await first(env.DB, 'SELECT COALESCE(SUM(credits_milli), 0) AS total FROM users');
   const settingsRows = await all(env.DB, 'SELECT key, value FROM game_settings');
   const s = Object.fromEntries(settingsRows.map(row => [row.key, Number(row.value)]));
-  const liabilities = await first(env.DB, "SELECT COALESCE(SUM(stake_milli * 24), 0) AS total FROM bets WHERE status = 'ACTIVE'");
+  const liabilities = await first(env.DB, "SELECT COALESCE(SUM(stake_milli * 29), 0) AS total FROM bets WHERE status = 'ACTIVE' AND mode='demo'");
   const escrow = await first(env.DB, "SELECT COALESCE(SUM(stake_milli), 0) AS total FROM bets WHERE status = 'ACTIVE'");
   const program = await first(env.DB, `SELECT COALESCE(SUM(CASE
     WHEN status = 'LOST' THEN stake_milli
@@ -412,6 +427,42 @@ async function adminReport(env, url) {
     players: players.map(x => ({ username: x.username, bets: Number(x.bets), staked: Number(x.staked) / SCALE, net: Number(x.net) / SCALE })),
     daily: daily.map(x => ({ day: x.day, rounds: Number(x.rounds), bets: Number(x.bets), staked: Number(x.staked) / SCALE, paid: Number(x.paid) / SCALE })) });
 }
+async function adminGamesStats(env, url) {
+  const validDate = value => /^\d{4}-\d{2}-\d{2}$/.test(value || '') ? value : null;
+  const from = validDate(url.searchParams.get('from')), to = validDate(url.searchParams.get('to'));
+  const range = col => {
+    const w = [], p = [];
+    if (from) { w.push(`datetime(${col} / 1000, 'unixepoch') >= datetime(?)`); p.push(`${from} 00:00:00`); }
+    if (to) { w.push(`datetime(${col} / 1000, 'unixepoch') < datetime(?, '+1 day')`); p.push(`${to} 00:00:00`); }
+    return { sql: w.length ? ' AND ' + w.join(' AND ') : '', p };
+  };
+  const rc = range('r.crashed_at'), ra = range('a.finished_at');
+  const crashBase = `FROM bets b JOIN rounds r ON r.id = b.round_id WHERE b.status IN ('CASHED_OUT','LOST')${rc.sql}`;
+  const appleBase = `FROM apple_games a WHERE a.status IN ('CASHED','LOST')${ra.sql}`;
+  const [crashSum, appleSum, appleLevels, crashDaily, appleDaily, crashPlayers, applePlayers] = await Promise.all([
+    all(env.DB, `SELECT b.mode AS mode, COUNT(*) AS games, COUNT(DISTINCT b.user_id) AS players, COALESCE(SUM(b.stake_milli),0) AS staked,
+      COALESCE(SUM(b.payout_milli),0) AS paid, SUM(b.status='CASHED_OUT') AS wins ${crashBase} GROUP BY b.mode`, rc.p),
+    all(env.DB, `SELECT a.mode AS mode, COUNT(*) AS games, COUNT(DISTINCT a.user_id) AS players, COALESCE(SUM(a.stake_milli),0) AS staked,
+      COALESCE(SUM(a.payout_milli),0) AS paid, SUM(a.status='CASHED') AS wins ${appleBase} GROUP BY a.mode`, ra.p),
+    all(env.DB, `SELECT a.mode AS mode, a.bombs AS bombs, COUNT(*) AS games, COALESCE(SUM(a.stake_milli),0) AS staked,
+      COALESCE(SUM(a.payout_milli),0) AS paid ${appleBase} GROUP BY a.mode, a.bombs ORDER BY a.mode, a.bombs`, ra.p),
+    all(env.DB, `SELECT b.mode AS mode, substr(datetime(r.crashed_at/1000,'unixepoch'),1,10) AS day, COUNT(*) AS games,
+      COALESCE(SUM(b.stake_milli),0) AS staked, COALESCE(SUM(b.payout_milli),0) AS paid ${crashBase} GROUP BY b.mode, day ORDER BY day DESC LIMIT 120`, rc.p),
+    all(env.DB, `SELECT a.mode AS mode, substr(datetime(a.finished_at/1000,'unixepoch'),1,10) AS day, COUNT(*) AS games,
+      COALESCE(SUM(a.stake_milli),0) AS staked, COALESCE(SUM(a.payout_milli),0) AS paid ${appleBase} GROUP BY a.mode, day ORDER BY day DESC LIMIT 120`, ra.p),
+    all(env.DB, `SELECT b.mode AS mode, u.username AS username, COUNT(*) AS games, COALESCE(SUM(b.stake_milli),0) AS staked,
+      COALESCE(SUM(b.payout_milli - b.stake_milli),0) AS net ${crashBase.replace('WHERE', 'JOIN users u ON u.id = b.user_id WHERE')} GROUP BY b.mode, u.id ORDER BY net DESC LIMIT 40`, rc.p),
+    all(env.DB, `SELECT a.mode AS mode, u.username AS username, COUNT(*) AS games, COALESCE(SUM(a.stake_milli),0) AS staked,
+      COALESCE(SUM(a.payout_milli - a.stake_milli),0) AS net ${appleBase.replace('WHERE', 'JOIN users u ON u.id = a.user_id WHERE')} GROUP BY a.mode, u.id ORDER BY net DESC LIMIT 40`, ra.p)
+  ]);
+  const sum = rows => Object.fromEntries(rows.map(x => [x.mode, { games: Number(x.games), players: Number(x.players), wins: Number(x.wins || 0),
+    staked: Number(x.staked) / SCALE, paid: Number(x.paid) / SCALE }]));
+  const money = rows => rows.map(x => ({ ...x, games: Number(x.games), staked: Number(x.staked) / SCALE, paid: x.paid == null ? undefined : Number(x.paid) / SCALE, net: x.net == null ? undefined : Number(x.net) / SCALE }));
+  const walletsTotal = await first(env.DB, 'SELECT COALESCE(SUM(balance_milli),0) AS total FROM real_wallet');
+  return json({ realWalletsTotal: Number(walletsTotal.total) / SCALE, range: { from, to }, crash: sum(crashSum), apple: sum(appleSum), appleLevels: money(appleLevels),
+    daily: [...money(crashDaily).map(x => ({ ...x, game: 'crash' })), ...money(appleDaily).map(x => ({ ...x, game: 'apple' }))],
+    players: [...money(crashPlayers).map(x => ({ ...x, game: 'crash' })), ...money(applePlayers).map(x => ({ ...x, game: 'apple' }))] });
+}
 async function adminRounds(env, url) {
   const limit = Math.max(1, Math.min(100, Number(url.searchParams.get('limit')) || 50));
   const rounds = await all(env.DB, `SELECT r.id,r.round_code AS code,r.status,CASE WHEN r.status='CRASHED' THEN r.crash_point END AS crashPoint,r.started_at,r.crashed_at,
@@ -450,6 +501,7 @@ async function routeApi(request, env) {
     requireAdmin(user);
     await rateLimit(request, env, 'admin-api', 120, 60 * 1000);
   }
+  if (path.startsWith('/api/apple/')) return handleApple({ path, method, env, user, request, json, fail, parseBody, rateLimit, first, all, statement });
   if (path === '/api/health' && method === 'GET') return json({ ok: true, service: 'crash-simulator-cloudflare', mode: 'virtual-credits-only' });
   if (path === '/api/auth/register' && method === 'POST') return register(request, env);
   if (path === '/api/auth/quick-preview' && method === 'POST') return quickPreview(request, env);
@@ -463,9 +515,49 @@ async function routeApi(request, env) {
   if (path === '/api/game/bet' && method === 'POST') return placeBet(request, env, user);
   if (path === '/api/game/cashout' && method === 'POST') return cashout(request, env, user);
   if (path === '/api/account/summary' && method === 'GET') return accountSummary(env, user);
+  if (path === '/api/wallet/summary' && method === 'GET') {
+    requireAuth(user);
+    await statement(env.DB, 'INSERT OR IGNORE INTO real_wallet(user_id, balance_milli) VALUES(?, 0)', [user.id]).run();
+    const [bal, ledger] = await Promise.all([
+      first(env.DB, 'SELECT balance_milli FROM real_wallet WHERE user_id = ?', [user.id]),
+      all(env.DB, 'SELECT amount_milli / 1000.0 AS amount, reason, created_at FROM real_ledger WHERE user_id = ? ORDER BY id DESC LIMIT 30', [user.id])
+    ]);
+    return json({ real: Number(bal.balance_milli) / SCALE, ledger });
+  }
+  if (path === '/api/account/mode' && method === 'POST') {
+    requireAuth(user);
+    const body = await parseBody(request);
+    if (body?.mode !== 'demo' && body?.mode !== 'real') fail('وضع اللعب غير صحيح');
+    if (await first(env.DB, "SELECT id FROM apple_games WHERE user_id = ? AND status = 'ACTIVE'", [user.id])) fail('أنهِ لعبة التفاحة الحالية قبل تغيير الوضع');
+    if (await first(env.DB, "SELECT id FROM bets WHERE user_id = ? AND status = 'ACTIVE'", [user.id])) fail('أنهِ الجولة الحالية قبل تغيير الوضع');
+    await statement(env.DB, 'UPDATE users SET play_mode = ? WHERE id = ?', [body.mode, user.id]).run();
+    return json({ mode: body.mode });
+  }
 
   if (path === '/api/admin/overview' && method === 'GET') { requireAdmin(user); return adminOverview(env); }
   if (path === '/api/admin/report' && method === 'GET') { requireAdmin(user); return adminReport(env, url); }
+  if (path === '/api/admin/real-credit' && method === 'POST') {
+    requireAdmin(user);
+    const body = await parseBody(request);
+    const username = String(body?.username || '').trim().slice(0, 20);
+    const amountMilli = signedMilli(body?.amount);
+    const reason = String(body?.reason || '').trim().slice(0, 120);
+    if (!username || !amountMilli || reason.length < 4) fail('اكتب اسم اللاعب والمبلغ وسبب العملية (4 أحرف على الأقل)');
+    const target = await first(env.DB, "SELECT id FROM users WHERE username = ? COLLATE NOCASE AND role = 'player'", [username]);
+    if (!target) fail('اللاعب غير موجود', 404);
+    await statement(env.DB, 'INSERT OR IGNORE INTO real_wallet(user_id, balance_milli) VALUES(?, 0)', [target.id]).run();
+    let results;
+    try {
+      results = await env.DB.batch([
+        statement(env.DB, 'UPDATE real_wallet SET balance_milli = balance_milli + ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? RETURNING balance_milli', [amountMilli, target.id]),
+        statement(env.DB, "INSERT INTO real_ledger(user_id, amount_milli, reason, ref) VALUES(?, ?, 'ADMIN_ADJUST', ?)", [target.id, amountMilli, reason]),
+        statement(env.DB, 'INSERT INTO admin_audit(admin_id, target_user_id, action, details) VALUES(?, ?, ?, ?)', [user.id, target.id, 'REAL_WALLET_ADJUST', `${amountMilli / SCALE}: ${reason}`])
+      ]);
+    } catch (e) { fail('التعديل هيخلي الرصيد سالب'); }
+    const row = results[0].results[0];
+    return json({ username, real: Number(row.balance_milli) / SCALE });
+  }
+  if (path === '/api/admin/games-stats' && method === 'GET') { requireAdmin(user); return adminGamesStats(env, url); }
   if (path === '/api/admin/rounds' && method === 'GET') { requireAdmin(user); return adminRounds(env, url); }
   if (path === '/api/admin/users' && method === 'GET') {
     requireAdmin(user);

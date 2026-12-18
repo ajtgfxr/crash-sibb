@@ -56,7 +56,9 @@ async function createRound(db, now, gameSettings) {
 }
 
 async function cashoutBet(db, bet, multiplier) {
-  const payout = payoutMilli(Number(bet.stake_milli), multiplier);
+  // Demo mode includes a modest learning bonus; the unified simulation wallet keeps the base 70% RTP.
+  const base = payoutMilli(Number(bet.stake_milli), multiplier);
+  const payout = bet.mode === 'demo' ? Math.floor(base * 1.15) : base;
   await statement(db, `UPDATE bets SET status = 'CASHED_OUT', cashout_multiplier = ?, payout_milli = ?
     WHERE id = ? AND status = 'ACTIVE'`, [multiplier, payout, bet.id]).run();
 }
@@ -99,7 +101,7 @@ async function advanceRound(env, now = Date.now()) {
   if (round?.status === 'FLYING') {
     const crashAt = Number(round.betting_ends_at) + Math.log(Number(round.crash_point)) / GROWTH_RATE * 1000;
     const currentMultiplier = multiplierAt(Number(round.betting_ends_at), now);
-    const bets = await all(db, `SELECT id, stake_milli, auto_cashout FROM bets
+    const bets = await all(db, `SELECT id, stake_milli, auto_cashout, mode FROM bets
       WHERE round_id = ? AND status = 'ACTIVE' AND auto_cashout IS NOT NULL ORDER BY id`, [round.id]);
 
     // Settle every eligible auto-exit at its configured threshold, even if an alarm ran late.

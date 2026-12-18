@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#080a0d">
+  <meta name="description" content="Crash Lab — a virtual-credit crash game for learning about risk. No real money.">
+  <title>الطيارة — Crash Lab</title>
+  <link rel="icon" href="/assets/icon.png">
+  <link rel="stylesheet" href="/game.css">
+  <link rel="stylesheet" href="/site.css">
+</head>
+<body class="calm" data-page="crash">
+  <div id="sx-nav"></div>
+  <div class="wrap">
+    <header class="bar">
+      <div class="bar-main">
+        <button id="userBtn" class="user" type="button"><span class="mark">C<i>×</i></span><span id="userName">Guest</span></button>
+        <div class="balance"><span data-i="balance">Balance:</span> <b id="balance">—</b><small id="roundMeta" data-i="connecting">Connecting</small></div>
+      </div>
+      <div class="bar-tools">
+        <button id="soundToggle" class="chip" type="button" aria-label="Sound" aria-pressed="false" data-i="sound"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path class="snd-on" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/><path class="snd-off" d="m16 9 6 6m0-6-6 6"/></svg></button>
+        <button id="motionToggle" class="chip" type="button" aria-pressed="true" data-i="motion">Reduced Motion</button><button id="fairnessBtn" class="chip" type="button" data-i="fairness">Fair play</button>
+        <button id="langToggle" class="chip" type="button">العربية</button>
+        <a id="adminLink" class="chip hidden" href="/admin.html" data-i="admin">Admin</a>
+        <button id="authOpen" class="chip chip-go" type="button" data-i="signIn">Sign in</button>
+        <button id="logoutBtn" class="chip hidden" type="button" data-i="logout">Logout</button>
+      </div>
+    </header>
+
+    <main class="layout" dir="ltr">
+      <section class="card stage-card" aria-label="Game">
+        <div class="stage" id="stage" dir="ltr">
+          <div class="stars" aria-hidden="true"></div><div class="demo-intro hidden" id="demoIntro"><strong data-i="demoIntroTitle">ابدأ بتجربة مجانية</strong><span data-i="demoIntroCopy">شاهد الجولة التجريبية ثم أنشئ حسابًا فوريًا للعب بأول رهان.</span><button id="demoIntroBtn" class="intro-btn" type="button" data-i="quickAccount">ابدأ بحساب تجريبي فوري</button></div>
+          <div class="guides" id="guides"></div>
+          <svg class="trail" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+            <defs><linearGradient id="trailFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="currentColor" stop-opacity=".28"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs>
+            <polygon id="trailArea" fill="url(#trailFill)" points=""/>
+            <polyline id="trailLine" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" points=""/>
+          </svg>
+          <div class="plane" id="plane" aria-hidden="true">
+            <div class="plane-rot" id="planeRot">
+              <span class="burst"></span>
+              <svg class="jet" viewBox="-8 0 80 30" width="104" height="39">
+                <defs><linearGradient id="jetBody" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#5BC8F0"/><stop offset="1" stop-color="#EAF8FF"/></linearGradient></defs>
+                <path class="flame" d="M3 15 L-8 11.5 L-4 15 L-8 18.5 Z" fill="#acedcf"/>
+                <path d="M3 15 L6 8 L13 8 L22 12.5 L34 12 L26 1.5 L32 1.5 L47 11 L60 10 Q70 11.5 70 15 Q70 18.5 60 20 L47 19 L32 28.5 L26 28.5 L34 18 L22 17.5 L13 22 L6 22 Z" fill="url(#jetBody)"/>
+                <path d="M52 12 Q59 11.5 64 14 L52 14 Z" fill="#0d2319" opacity=".55"/>
+              </svg>
+            </div>
+          </div>
+          <div class="stage-topline"><div class="status" id="status">CONNECTING</div><button id="spectatorBtn" class="stage-tool" type="button" data-i="spectator">Spectator</button></div>
+          <div class="readout">
+            <div class="mult" id="multiplier">1.00x</div>
+            <div class="sub">
+              <div class="ring" id="ring"><svg viewBox="0 0 64 64"><circle class="ring-bg" cx="32" cy="32" r="28"/><circle class="ring-fg" id="ringFg" cx="32" cy="32" r="28"/></svg><span id="ringNum">0.0</span></div>
+              <div class="word" id="word"></div>
+            </div>
+          </div>
+          <div class="shards" id="shards" aria-hidden="true"></div>
+          <div class="win-pop" id="winPop" role="status"></div>
+          <div class="stage-note" id="stageNote"></div><div class="round-proof"><span id="proofRound">ROUND —</span><button id="shareRound" type="button" data-i="share">Share round</button></div>
+        </div>
+      </section>
+
+      <section class="card controls" aria-label="Bet">
+        <div class="row stake-entry"><button class="stepper" type="button" data-stake="decrement" aria-label="Decrease stake">−</button><input id="stake" class="field stake-field" type="number" inputmode="decimal" min="5" max="5000" step="any" value="100" aria-label="Stake" dir="ltr"><button class="stepper" type="button" data-stake="increment" aria-label="Increase stake">+</button></div>
+        <div class="row quick"><button class="chip-amount" type="button" data-amount="50">50</button><button class="chip-amount selected" type="button" data-amount="100">100</button><button class="chip-amount" type="button" data-amount="500">500</button><button class="chip-amount" type="button" data-amount="1000">1000</button></div>
+        <div class="row auto-row">
+          <label class="auto-label" for="autoCashout" data-i="autoLabel">Auto cash-out at</label>
+          <input id="autoCashout" class="field auto-field" type="number" inputmode="decimal" min="1.01" max="25" step="any" placeholder="off (e.g. 2.50)" dir="ltr">
+          <div class="presets"><button class="mini" type="button" data-auto="1.5">1.5x</button><button class="mini" type="button" data-auto="2">2x</button><button class="mini" type="button" data-auto="3">3x</button><button class="mini" type="button" data-auto="5">5x</button></div>
+        </div>
+        <div class="return-preview" aria-live="polite">
+          <div><span data-i="previewStake">Stake</span><b id="previewStake">100.00 CR</b></div>
+          <div><span data-i="previewReturn">Possible return</span><b id="previewReturn">—</b></div>
+        </div>
+        <div class="actions">
+          <button id="actionBtn" class="act act-bet" type="button"><span id="actionLabel">Place Bet</span><small id="actionValue"></small></button>
+          <button id="betBtn" class="hidden" type="button" aria-hidden="true"></button><button id="cashoutBtn" class="hidden" type="button" aria-hidden="true"></button>
+        </div>
+        <p class="note" id="controlNote"></p>
+      </section>
+
+      <aside class="card live" aria-label="Live bets">
+        <div class="live-inner">
+          <div class="live-head">
+            <h2><span data-i="liveBets">Live Bets</span> <span id="liveCount">(0)</span></h2>
+            <div class="totals"><div><span data-i="totalBets">Total Bets</span>: <b id="totalStaked">0.00</b></div><div><span data-i="returned">Returned</span>: <b id="totalReturned">0.00</b></div></div>
+          </div>
+          <div id="manifest" class="live-list"></div>
+        </div>
+      <section class="card insights" aria-label="Progress">
+        <div class="insight-head"><div><span class="eyebrow-mini" data-i="yourProgress">YOUR PROGRESS</span><h2 data-i="learnPath">Learn the rhythm</h2></div><span class="level-badge" id="levelBadge">Rookie</span></div>
+        <div class="insight-grid"><div><b id="statRounds">0</b><span data-i="roundsPlayed">Rounds played</span></div><div><b id="statWins">0</b><span data-i="successfulExits">Successful exits</span></div><div><b id="statBest">—</b><span data-i="bestExit">Best exit</span></div></div>
+        <div class="badges" id="badges"><span class="badge locked">○ First flight</span><span class="badge locked">○ Calm exit</span><span class="badge locked">○ 10 rounds</span></div>
+      </section>
+      <aside class="card history-card"><div class="history-head"><h2 data-i="roundHistory">Round history</h2><button id="refreshHistory" class="mini" type="button" data-i="refresh">Refresh</button></div><div id="roundHistory" class="round-history"></div></aside>
+    </main>
+
+    <footer class="foot" data-i="footer">Educational simulation — demo credits only. No real money, deposits or withdrawals.</footer>
+  </div>
+
+  <div id="authModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="authTitle">
+    <div class="modal-backdrop" data-close="auth"></div>
+    <div class="modal-card">
+      <button class="modal-close" data-close="auth" aria-label="Close" type="button">×</button>
+      <h2 id="authTitle">Sign in</h2>
+      <div class="tabs"><button class="selected" data-auth-tab="login" type="button" data-i="signIn">Sign in</button><button data-auth-tab="register" type="button" data-i="createAccount">Create account</button></div>
+      <form id="authForm">
+        <label for="username" data-i="username">Username</label>
+        <input id="username" class="field" autocomplete="username" minlength="3" maxlength="20" required dir="ltr">
+        <label for="password" data-i="password">Password</label>
+        <input id="password" class="field" type="password" autocomplete="current-password" required dir="ltr">
+        <p class="hint hidden" id="pwHint" data-i="pwHint">At least 10 characters.</p>
+        <button class="act act-bet" type="submit" id="authSubmit">Sign in</button>
+        <p id="authMessage" class="form-message" role="alert"></p>
+      </form>
+      <button id="quickAccountBtn" class="act" type="button">إنشاء حساب تلقائي والدخول</button>
+      <p class="hint" data-i="quickAccountHint">ينشئ حسابًا تجريبيًا جديدًا ويعرض بيانات الدخول مرة واحدة.</p>
+    </div>
+  </div>
+
+  <div id="quickAccountModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="quickAccountTitle">
+    <div class="modal-card">
+      <h2 id="quickAccountTitle" data-i="accountReady">حسابك جاهز</h2>
+      <p class="hint" data-i="saveCredentials">احفظ بيانات الدخول الآن؛ كلمة المرور لن تظهر مرة أخرى.</p>
+      <div class="account-details credential-details">
+        <p><span data-i="loginIdLabel">معرّف الدخول</span><b id="quickLoginId" dir="ltr"></b></p>
+        <p><span data-i="passwordLabel">كلمة المرور</span><b id="quickPassword" dir="ltr"></b></p>
+      </div>
+      <button id="copyQuickCredentials" class="act" type="button" data-i="copyCredentials">نسخ بيانات الدخول</button>
+      <p id="quickAccountMessage" class="form-message" role="alert"></p>
+      <button id="quickAccountConfirm" class="act act-bet" type="button" data-i="confirmAndPlay">تمام، دخول والعب</button>
+    </div>
+  </div>
+
+  <div id="fairnessModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="fairnessTitle"><div class="modal-backdrop" data-close="fairness"></div><div class="modal-card wide-modal"><button class="modal-close" data-close="fairness" aria-label="Close" type="button">×</button><span class="eyebrow-mini" data-i="fairnessKicker">TRANSPARENT BY DESIGN</span><h2 id="fairnessTitle" data-i="fairnessTitle">Fair play, clearly explained</h2><p class="modal-copy" data-i="fairnessCopy">Every round is controlled by the server. The client only displays the current state and cannot choose or change the crash point.</p><div class="proof-grid"><div><span data-i="proofRoundLabel">Round</span><b id="fairRound">—</b></div><div><span data-i="proofStateLabel">State</span><b id="fairState">—</b></div><div><span data-i="proofServerLabel">Server time</span><b id="fairServer">—</b></div></div><p class="hint" data-i="demoOnlyNote">This is an educational simulation using demo credits only. No deposits or withdrawals.</p></div></div>
+
+  <div id="accountModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="accountTitle">
+    <div class="modal-backdrop" data-close="account"></div>
+    <div class="modal-card">
+      <button class="modal-close" data-close="account" aria-label="Close" type="button">×</button>
+      <h2 id="accountTitle" data-i="account">Account</h2>
+      <div id="accountDetails" class="account-details"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status"></div>
+  <script src="/audio.js" defer></script>
+  <script src="/app.js" defer></script>
+  <script src="/site.js" defer></script>
+</body>
+</html>

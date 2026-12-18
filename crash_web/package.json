@@ -5,8 +5,8 @@
   "description": "Virtual-credit educational Crash Simulator web application",
   "main": "src/server.js",
   "scripts": {
-    "start": "node src/server.js",
-    "dev": "node --watch src/server.js",
+    "start": "wrangler dev",
+    "dev": "wrangler dev",
     "create-admin": "node scripts/create-admin.js",
     "test": "node --test",
     "cf:dev": "wrangler dev",
@@ -16,7 +16,9 @@
     "cf:admin:local": "node scripts/create-d1-admin.mjs --local",
     "cf:admin:remote": "node scripts/create-d1-admin.mjs --remote",
     "cf:deploy": "wrangler deploy",
-    "cf:tail": "wrangler tail"
+    "cf:tail": "wrangler tail",
+    "legacy:start": "node src/server.js",
+    "legacy:dev": "node --watch src/server.js"
   },
   "engines": {
     "node": ">=22.19.0"

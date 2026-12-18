@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" dir="ltr">
+<html lang="ar" dir="rtl">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -18,7 +18,7 @@
     </a>
     <div class="top-actions">
       <button id="adminLangToggle" class="btn btn-outline lang-switch" type="button">العربية</button>
-      <a class="btn btn-outline" href="/" data-i="backToGame">Back to simulator</a>
+      <a class="btn btn-outline" href="/crash.html" data-i="backToGame">Back to simulator</a>
       <button id="adminLogout" class="btn btn-outline" type="button" data-i="signOut">Sign out</button>
     </div>
   </header>
@@ -41,6 +41,28 @@
       <article class="panel stat"><span data-i="creditsCirculation">DEMO CREDITS IN CIRCULATION</span><b id="creditsTotal">—</b><small data-i="fictionalPoints">Fictional points only</small></article>
       <article class="panel stat"><span data-i="virtualReserve">VIRTUAL RESERVE</span><b id="reserveTotal">—</b><small id="integrityState" data-i="checkingIntegrity">Checking ledger integrity…</small></article>
       <article class="panel stat"><span data-i="programProfit">PROGRAM RESULT</span><b id="programProfit">—</b><small data-i="programProfitHelp">Settled game results only</small></article>
+    </section>
+
+    <section class="panel" id="gamesPanel" dir="rtl">
+      <div class="panel-title report-title">
+        <div><span class="panel-kicker">إحصائيات الألعاب</span><h3>الطيارة وتفاحة الحظ — تدريب / محاكاة موحدة</h3><p class="panel-help">كل لعبة ووضع لهم أرقام منفصلة. ربح المنصة = الرهانات − المدفوع.</p></div>
+        <div class="report-actions">
+          <label><span>اللعبة</span><select id="gsGame" class="text-input"><option value="all">الكل</option><option value="crash">الطيارة</option><option value="apple">تفاحة الحظ</option></select></label>
+          <label><span>الوضع</span><select id="gsMode" class="text-input"><option value="all">الكل</option><option value="demo">تجريبي</option><option value="real">محاكاة موحدة</option></select></label>
+          <label><span>من</span><input id="gsFrom" type="date"></label>
+          <label><span>إلى</span><input id="gsTo" type="date"></label>
+          <button id="gsRun" class="btn btn-primary" type="button">تحديث</button>
+        </div>
+      </div>
+      <div id="gsCards" class="report-stats"></div>
+      <div class="report-grid">
+        <div><h4>الإجماليات اليومية</h4><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>اليوم</th><th>اللعبة</th><th>الوضع</th><th>الألعاب</th><th>الرهانات</th><th>ربح المنصة</th></tr></thead><tbody id="gsDaily"><tr><td colspan="6">جارٍ التحميل…</td></tr></tbody></table></div></div>
+        <div><h4>أفضل اللاعبين (صافي اللاعب)</h4><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>اللاعب</th><th>اللعبة</th><th>الوضع</th><th>الألعاب</th><th>الصافي</th></tr></thead><tbody id="gsPlayers"><tr><td colspan="5">جارٍ التحميل…</td></tr></tbody></table></div></div>
+      </div>
+      <div class="panel-title" style="margin-top:6px"><div><h4>تعديل رصيد المحاكاة الموحدة (يدوي)</h4><p class="panel-help">رصيد افتراضي واحد مشترك بين اللعبتين. كل عملية بتتسجل في سجل المراجعة. إجمالي أرصدة المحاكاة: <b id="gsWallets">—</b></p></div></div>
+      <div class="report-actions" style="padding:0 16px 14px"><input id="rcUser" class="text-input" placeholder="اسم اللاعب"><input id="rcAmount" class="text-input" type="number" step="0.001" placeholder="المبلغ (+ / −)"><input id="rcReason" class="text-input" maxlength="120" placeholder="السبب"><button id="rcSave" class="btn btn-primary" type="button">تنفيذ</button><span id="rcMsg" class="form-message"></span></div>
+      <h4 style="margin:14px 16px 6px">تفاحة الحظ حسب مستوى الصعوبة</h4>
+      <div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>الوضع</th><th>الفاسدة بالصف</th><th>الألعاب</th><th>الرهانات</th><th>المدفوع</th><th>نسبة عائد اللاعب</th></tr></thead><tbody id="gsLevels"><tr><td colspan="6">—</td></tr></tbody></table></div>
     </section>
 
     <section class="panel game-control">
@@ -126,5 +148,6 @@
   </div>
   <div id="toast" class="toast" role="status"></div>
   <script src="/admin.js" defer></script>
+  <script src="/admin-games.js" defer></script>
 </body>
 </html>

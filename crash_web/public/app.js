@@ -9,14 +9,14 @@ const store = {
   get(k){ try{ return localStorage.getItem(k); }catch(_){ return null; } },
   set(k,v){ try{ localStorage.setItem(k,v); }catch(_){} }
 };
-let lang = store.get('crashlab.lang') === 'ar' ? 'ar' : 'en';
+let lang = store.get('crashlab.lang') === 'en' ? 'en' : 'ar';
 
 const TEXT = {
   en: { balance:'Balance:', sound:'Sound', motion:'Reduced Motion', admin:'Admin', signIn:'Sign in', logout:'Logout', min:'Min', max:'Max',
     autoLabel:'Auto cash-out at', cashOut:'Cash Out', liveBets:'Live Bets', totalBets:'Total Bets', returned:'Returned', player:'Player', stake:'Stake', result:'Result',
-    footer:'Educational simulation — demo credits only. No real money, deposits or withdrawals.', createAccount:'Create account', username:'Username', password:'Password',
+    footer:'محاكاة تعليمية بأرصدة افتراضية فقط. لا توجد أموال أو مدفوعات حقيقية.', createAccount:'Create account', username:'Username', password:'Password',
     pwHint:'At least 10 characters.', account:'Account', guest:'Guest', placeBet:'Place Bet', betPlaced:'Bet Placed ✓', autoOff:'off (e.g. 2.50)',
-    connecting:'CONNECTING', reconnecting:'RECONNECTING…', betting:'PLACE YOUR BETS', flying:'FLYING', crashed:'CRASHED', paused:'PAUSED', rebet:'Rebet', fairness:'Fair play', spectator:'Spectator', share:'Share round', yourProgress:'YOUR PROGRESS', learnPath:'Learn the rhythm', roundsPlayed:'Rounds played', successfulExits:'Successful exits', bestExit:'Best exit', roundHistory:'Round history', refresh:'Refresh', fairnessKicker:'TRANSPARENT BY DESIGN', fairnessTitle:'Fair play, clearly explained', fairnessCopy:'Every round is controlled by the server. The client only displays the current state and cannot choose or change the crash point.', proofRoundLabel:'Round', proofStateLabel:'State', proofServerLabel:'Server time', demoOnlyNote:'This is an educational simulation using demo credits only. No deposits or withdrawals.',
+    connecting:'CONNECTING', reconnecting:'RECONNECTING…', betting:'PLACE YOUR BETS', flying:'FLYING', crashed:'CRASHED', paused:'PAUSED', rebet:'Rebet', fairness:'Fair play', spectator:'Spectator', share:'Share round', yourProgress:'YOUR PROGRESS', learnPath:'Learn the rhythm', roundsPlayed:'Rounds played', successfulExits:'Successful exits', bestExit:'Best exit', roundHistory:'Round history', refresh:'Refresh', fairnessKicker:'TRANSPARENT BY DESIGN', fairnessTitle:'Fair play, clearly explained', fairnessCopy:'Every round is controlled by the server. The client only displays the current state and cannot choose or change the crash point.', proofRoundLabel:'Round', proofStateLabel:'State', proofServerLabel:'Server time', demoOnlyNote:'هذه محاكاة تعليمية بأرصدة افتراضية فقط. لا توجد مدفوعات أو سحوبات فعلية.',
     crashedAt:'The flight ended at {x}×', takeoff:'Take-off in {s}s', pausedNote:'An administrator paused the simulation.',
     signNote:'Sign in to join the next round. Demo credits have no monetary value.', openNote:'Betting is open. Place one demo bet for this round.',
     flyNote:'Cash out before the flight ends.', waitNote:'Waiting for the next round.', wonNote:'Exited at {x}× — {m} returned.', lostNote:'This flight ended before you exited.',
