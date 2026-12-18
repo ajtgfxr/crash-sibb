@@ -7,7 +7,7 @@
   };
   class CrashAudio {
     constructor() {
-      this.enabled = localStorage.getItem('crashlab.sound') !== 'off';
+      this.enabled = localStorage.getItem('crashlab.sound') === 'on';
       this.unlocked = false;
       this.phaseName = '';
       this.lastTick = -1;

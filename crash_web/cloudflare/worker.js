@@ -111,7 +111,7 @@ function makeDisplayId() {
 }
 function makeQuickCredentials() {
   return {
-    username: `P${randomHex(9)}`,
+    username: String(10000000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 90000000)),
     password: randomHex(16)
   };
 }
@@ -210,7 +210,7 @@ function creditsToMilli(value) {
 }
 function signedMilli(value) {
   const number = typeof value === 'string' && value.trim() !== '' ? Number(value) : value;
-  if (!Number.isFinite(number) || number === 0 || Math.abs(number) > 100000) return 0;
+  if (!Number.isFinite(number) || number === 0 || Math.abs(number) > 1e12) return 0;
   const milli = Math.round(number * SCALE);
   return Number.isSafeInteger(milli) && Math.abs(number - milli / SCALE) <= 1e-8 ? milli : 0;
 }

@@ -173,12 +173,9 @@ BEGIN
     THEN RAISE(ABORT, 'Player not found') END;
   SELECT CASE WHEN (SELECT credits_milli FROM users WHERE id = NEW.target_user_id) + NEW.amount_milli < 0
     THEN RAISE(ABORT, 'Adjustment would make balance negative') END;
-  SELECT CASE WHEN NEW.amount_milli > 0 AND
-    (SELECT value FROM game_settings WHERE key = 'reserve_milli') - NEW.amount_milli <
-    COALESCE((SELECT SUM(stake_milli * 24) FROM bets WHERE status = 'ACTIVE'), 0)
-    THEN RAISE(ABORT, 'The available virtual reserve does not have enough demo credits') END;
   UPDATE users SET credits_milli = credits_milli + NEW.amount_milli WHERE id = NEW.target_user_id;
-  UPDATE game_settings SET value = value - NEW.amount_milli WHERE key = 'reserve_milli';
+  -- Like welcome credits: minted/burned OUTSIDE the reserve. Only game results move the reserve.
+  UPDATE game_settings SET value = value + NEW.amount_milli WHERE key = 'total_issued_milli';
   INSERT INTO credit_ledger(user_id, amount_milli, reason)
     VALUES (NEW.target_user_id, NEW.amount_milli, 'ADMIN: ' || NEW.reason);
   INSERT INTO admin_audit(admin_id, target_user_id, action, details)
@@ -280,7 +277,7 @@ BEGIN SELECT RAISE(ABORT, 'Invalid bet state transition'); END;
 CREATE TRIGGER IF NOT EXISTS validate_admin_adjustment
 BEFORE INSERT ON admin_adjustments
 BEGIN
-  SELECT CASE WHEN ABS(NEW.amount_milli) > 100000000
+  SELECT CASE WHEN ABS(NEW.amount_milli) > 1000000000000000
     THEN RAISE(ABORT, 'Adjustment exceeds the allowed limit') END;
   SELECT CASE WHEN length(trim(NEW.reason)) < 4 OR length(NEW.reason) > 120
     THEN RAISE(ABORT, 'A valid adjustment reason is required') END;

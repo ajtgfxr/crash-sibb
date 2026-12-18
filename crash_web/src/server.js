@@ -98,7 +98,7 @@ function displayId() {
 }
 function signedMilli(value) {
   const n = typeof value === 'string' && value.trim() !== '' ? Number(value) : value;
-  if (!Number.isFinite(n) || n === 0 || Math.abs(n) > 100000) return 0;
+  if (!Number.isFinite(n) || n === 0 || Math.abs(n) > 1e12) return 0;
   const milli = Math.round(n * CREDITS_SCALE);
   if (!Number.isSafeInteger(milli) || Math.abs(n - milli / CREDITS_SCALE) > 1e-8) return 0;
   return milli;
@@ -138,7 +138,7 @@ app.post('/api/auth/quick-preview', authLimiter, (_req, res) => {
   // Generate credentials securely; the account is created only after confirmation.
   res.json({
     credentials: {
-      username: `P${crypto.randomBytes(9).toString('hex').toUpperCase()}`,
+      username: String(10000000 + crypto.randomInt(90000000)),
       password: crypto.randomBytes(16).toString('hex').toUpperCase()
     }
   });
@@ -217,12 +217,10 @@ app.post('/api/admin/users/:id/credits', requireAuth, requireAdmin, (req, res) =
     if (!target || target.role !== 'player') throw new Error('Player not found');
     const newBalance = target.credits_milli + amountMilli;
     if (newBalance < 0) throw new Error('Adjustment would make balance negative');
-    const reserve = db.prepare("SELECT value FROM game_settings WHERE key='reserve_milli'").get().value;
-    if (amountMilli > 0 && reserve - amountMilli < game.reservedProfitMilli()) throw new Error('The uncommitted virtual reserve does not have enough demo credits');
     db.prepare('INSERT INTO admin_adjustments(request_id,admin_id,target_user_id,amount_milli,reason) VALUES(?,?,?,?,?)')
       .run(requestId, req.user.id, id, amountMilli, reason);
     db.prepare('UPDATE users SET credits_milli=? WHERE id=?').run(newBalance, id);
-    db.prepare("UPDATE game_settings SET value=value-? WHERE key='reserve_milli'").run(amountMilli);
+    db.prepare("UPDATE game_settings SET value=value+? WHERE key='total_issued_milli'").run(amountMilli);
     db.prepare('INSERT INTO credit_ledger(user_id,amount_milli,reason) VALUES(?,?,?)').run(id, amountMilli, `ADMIN: ${reason}`);
     db.prepare('INSERT INTO admin_audit(admin_id,target_user_id,action,details) VALUES(?,?,?,?)')
       .run(req.user.id, id, 'CREDIT_ADJUSTMENT', `${amountMilli / CREDITS_SCALE}: ${reason}`);

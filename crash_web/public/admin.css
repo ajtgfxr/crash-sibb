@@ -115,3 +115,12 @@ html[dir="rtl"] .admin-page .report-actions{direction:rtl}
 @media(max-width:900px){.admin-main{padding:20px 18px 45px}.admin-content{grid-template-columns:1fr}.admin-ops{min-height:0}.admin-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.game-control{align-items:flex-start;flex-direction:column}.game-control .btn{width:100%}}
 @media(max-width:700px){.admin-page .topbar{padding:0 14px;gap:9px}.admin-page .top-actions{gap:6px;margin:0}.admin-page .top-actions .btn{padding:9px 10px;font-size:9px}.admin-main{padding:15px 12px 38px}.admin-heading{align-items:flex-start;flex-direction:column;padding:20px 0}.admin-heading h1{font-size:38px}.admin-heading .demo-pill{display:inline-flex}.admin-stats{gap:9px}.admin-stats .stat{padding:13px;min-height:100px}.admin-users .panel-title{align-items:flex-start;flex-direction:column}.admin-search{width:100%;max-width:none}.admin-table{min-width:600px}.report-panel .panel-title{flex-direction:column}.report-actions{width:100%;justify-content:flex-start}.report-actions label{flex:1;min-width:120px}.report-actions input{width:100%;min-width:0}.report-actions .btn{flex:1}.report-stats{grid-template-columns:repeat(2,minmax(0,1fr));padding:0 14px 14px}.report-grid{grid-template-columns:1fr;padding:0 14px 16px}.report-grid .admin-table{min-width:420px}}
 @media(max-width:430px){.admin-page .brand{gap:7px;font-size:10px}.admin-page .brand small{font-size:7px}.admin-page .brand-mark{width:30px;height:30px}.admin-page .top-actions .btn{padding:8px 7px;font-size:8px}.admin-page .top-actions{gap:4px}.admin-heading h1{font-size:34px}.admin-stats .stat b{font-size:21px}.player-detail-summary,.player-detail-stats{grid-template-columns:1fr 1fr}}
+
+/* admin: operations panel moved to the bottom, full-width tables */
+.admin-content{grid-template-columns:minmax(0,1fr)!important}
+.ops-bottom{margin-top:16px}.ops-bottom .admin-ops{min-height:0;padding-bottom:16px}
+.ops-bottom .ops-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 24px}
+.ops-bottom .ops-list div{display:flex;justify-content:space-between;align-items:center;gap:10px;border-bottom:0}
+.ops-bottom .ops-note{margin-top:4px}
+.admin-table-wrap{overflow-x:auto;max-width:100%}.admin-table{min-width:560px}
+@media(max-width:700px){.ops-bottom .ops-list{grid-template-columns:1fr}}

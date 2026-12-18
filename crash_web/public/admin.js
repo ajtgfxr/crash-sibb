@@ -137,7 +137,7 @@ async function loadUsers() {
       <td><span class="date-cell" dir="ltr">${esc(user.created_at)}</span></td>
       <td class="action-cell">
         <button type="button" data-view="${user.id}" data-name="${esc(user.username)}">${t('detailsButton')}</button>
-        <button type="button" data-credit="${user.id}" data-name="${esc(user.username)}">${t('creditsButton')}</button>
+        <button type="button" data-credit="${user.id}" data-name="${esc(user.username)}" data-bal="${user.credits}">${t('creditsButton')}</button>
         <button type="button" class="${user.is_active ? 'danger-action':''}" data-status="${user.id}" data-active="${user.is_active ? 0:1}">${user.is_active ? t('suspend') : t('activate')}</button>
       </td>
     </tr>`).join('') || `<tr><td colspan="5" class="empty-cell">${t('noPlayers')}</td></tr>`;
@@ -149,7 +149,7 @@ function auditLabel(action) {
   return labels[action] || action;
 }
 async function loadAudit() {
-  const data = await api('/api/admin/audit');
+  const data = await api('/api/admin/audit'); window.auditData = data.entries;
   $('#auditRows').innerHTML = data.entries.map(entry => `
     <tr><td><span class="date-cell" dir="ltr">${esc(entry.created_at)}</span></td><td>${esc(entry.admin)}</td>
     <td>${esc(auditLabel(entry.action))}</td><td>${esc(entry.target || '—')}</td><td>${esc(entry.details || '—')}</td></tr>`).join('')
@@ -192,6 +192,7 @@ $('#userRows').addEventListener('click', async event => {
     $('#creditForm').reset();
     $('#targetId').value = credit.dataset.credit;
     $('#creditMessage').textContent = '';
+    window.currentBal = Number(credit.dataset.bal) || 0;
     $('#creditModal').classList.remove('hidden');
     return;
   }
@@ -210,6 +211,7 @@ $('#creditAmount').addEventListener('input', () => { creditRequestId = null; });
 $('#creditReason').addEventListener('input', () => { creditRequestId = null; });
 $('#creditForm').addEventListener('submit', async event => {
   event.preventDefault();
+  if (Math.abs(Number($('#creditAmount').value)) >= 1000000 && !confirm('Large adjustment: ' + $('#creditAmount').value + ' — confirm?')) return;
   const submit = $('#creditForm button[type="submit"]');
   submit.disabled = true;
   $('#creditMessage').textContent = '';
@@ -322,3 +324,13 @@ $('#gameControlButton').addEventListener('click', async () => {
     await Promise.all([loadOverview(), loadUsers(), loadAudit(), loadReport()]);
   } catch (error) { fail(error); }
 })();
+
+document.addEventListener('click', e => {
+  if (e.target.id === 'zeroBalance') { $('#creditAmount').value = -(window.currentBal || 0); if (!$('#creditReason').value) $('#creditReason').value = 'Balance reset'; }
+  if (e.target.id === 'auditCsv') {
+    const q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+    const rows = [['time','admin','action','target','details'], ...(window.auditData || []).map(x => [x.created_at, x.admin, x.action, x.target, x.details])];
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + rows.map(r => r.map(q).join(',')).join('\n')], {type:'text/csv'}));
+    a.download = 'audit.csv'; a.click();
+  }
+});

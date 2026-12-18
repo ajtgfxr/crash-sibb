@@ -140,3 +140,7 @@ body.calm{--bg:#0A0F1E;--panel:#121A2F;--line:#2A3A63;--muted:#8EA0C7;--text:#F4
 .calm .toast.error{border-color:#2A3A63;color:#9AA5B8}
 
 .calm .win-pop{display:none!important}
+
+#soundToggle{padding:8px 11px;display:inline-flex;align-items:center}#soundToggle .snd-off{display:none}
+#soundToggle[aria-pressed="false"]{color:#ef4444;border-color:#ef4444}#soundToggle[aria-pressed="false"] .snd-on{display:none}#soundToggle[aria-pressed="false"] .snd-off{display:inline}
+.half-double{min-width:44px;font-size:14px}#demoIntro{display:none!important}
