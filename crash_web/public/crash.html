@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#080a0d">
   <meta name="description" content="Crash Lab — a virtual-credit crash game for learning about risk. No real money.">
   <title>الطيارة — Crash Lab</title>
-  <link rel="icon" href="/assets/icon.png">
+  <link rel="icon" href="/assets/icon.png"><link rel="manifest" href="/manifest.webmanifest">
   <link rel="stylesheet" href="/game.css">
   <link rel="stylesheet" href="/site.css">
 </head>
@@ -82,23 +82,12 @@
         <p class="note" id="controlNote"></p>
       </section>
 
-      <aside class="card live" aria-label="Live bets">
-        <div class="live-inner">
-          <div class="live-head">
-            <h2><span data-i="liveBets">Live Bets</span> <span id="liveCount">(0)</span></h2>
-            <div class="totals"><div><span data-i="totalBets">Total Bets</span>: <b id="totalStaked">0.00</b></div><div><span data-i="returned">Returned</span>: <b id="totalReturned">0.00</b></div></div>
-          </div>
-          <div id="manifest" class="live-list"></div>
-        </div>
-      <section class="card insights" aria-label="Progress">
-        <div class="insight-head"><div><span class="eyebrow-mini" data-i="yourProgress">YOUR PROGRESS</span><h2 data-i="learnPath">Learn the rhythm</h2></div><span class="level-badge" id="levelBadge">Rookie</span></div>
-        <div class="insight-grid"><div><b id="statRounds">0</b><span data-i="roundsPlayed">Rounds played</span></div><div><b id="statWins">0</b><span data-i="successfulExits">Successful exits</span></div><div><b id="statBest">—</b><span data-i="bestExit">Best exit</span></div></div>
-        <div class="badges" id="badges"><span class="badge locked">○ First flight</span><span class="badge locked">○ Calm exit</span><span class="badge locked">○ 10 rounds</span></div>
-      </section>
-      <aside class="card history-card"><div class="history-head"><h2 data-i="roundHistory">Round history</h2><button id="refreshHistory" class="mini" type="button" data-i="refresh">Refresh</button></div><div id="roundHistory" class="round-history"></div></aside>
+      <aside class="card learning-note" aria-label="Simulation guidance">
+        <div class="live-inner"><span class="eyebrow-mini">SIMULATION MODE</span><h2>محاكاة افتراضية فقط</h2><p>النقاط المعروضة داخل اللعبة تجريبية، ولا تمثل رصيدًا ماليًا. ركّز على الجولة الحالية؛ لا نعرض سجل جولات أو إحصائيات أداء شخصية.</p></div>
+      </aside>
     </main>
 
-    <footer class="foot" data-i="footer">Educational simulation — demo credits only. No real money, deposits or withdrawals.</footer>
+    <footer class="foot" data-i="footer">محاكاة تعليمية بالنقاط الافتراضية فقط — لا توجد أموال أو مدفوعات حقيقية.</footer>
   </div>
 
   <div id="authModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="authTitle">

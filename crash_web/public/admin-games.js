@@ -3,7 +3,7 @@
   const q = s => document.querySelector(s);
   const e = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const n = v => Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const GAME = { crash: 'الطيارة', apple: 'تفاحة الحظ' }, MODE = { demo: 'تجريبي', real: 'العب واكسب مال حقيقي' };
+  const GAME = { crash: 'الطيارة', apple: 'تفاحة الحظ' }, MODE = { demo: 'تجريبي', real: 'وضع محفظة قديم (معطل)' };
   const pct = (a, b) => b ? (a / b * 100).toFixed(1) + '%' : '—';
   let data = null;
 
@@ -30,24 +30,10 @@
     const p = new URLSearchParams();
     if (q('#gsFrom').value) p.set('from', q('#gsFrom').value);
     if (q('#gsTo').value) p.set('to', q('#gsTo').value);
-    try { data = await api('/api/admin/games-stats?' + p); q('#gsWallets').textContent = n(data.realWalletsTotal); render(); }
+    try { data = await api('/api/admin/games-stats?' + p); render(); }
     catch (err) { q('#gsCards').innerHTML = `<div><span>خطأ</span><b>—</b><small>${e(err.message)}</small></div>`; }
   }
   q('#gsRun').addEventListener('click', load);
   q('#gsGame').addEventListener('change', render); q('#gsMode').addEventListener('change', render);
-  q('#rcSave').addEventListener('click', async () => {
-    const msg = q('#rcMsg'); msg.style.color = ''; msg.textContent = '';
-    const user = q('#rcUser').value.trim(), raw = Math.abs(Number(q('#rcAmount').value)), reason = q('#rcReason').value.trim();
-    if (!user) { msg.textContent = 'اكتب اسم اللاعب أولًا.'; return; }
-    if (!raw || !isFinite(raw)) { msg.textContent = 'اكتب المبلغ كرقم أكبر من صفر.'; return; }
-    if (reason.length < 4) { msg.textContent = 'اكتب سببًا من 4 أحرف على الأقل.'; return; }
-    const deduct = q('#rcType').value === 'deduct', amount = deduct ? -raw : raw;
-    if (!confirm((deduct ? 'خصم ' : 'إضافة ') + n(raw) + ' ' + (deduct ? 'من' : 'إلى') + ' رصيد اللاعب ' + user + '؟')) return;
-    try {
-      const r = await api('/api/admin/real-credit', { method: 'POST', body: JSON.stringify({ username: user, amount, reason }) });
-      msg.style.color = '#3ddc84'; msg.textContent = `تم بنجاح. رصيد اللاعب الآن: ${n(r.real)}`;
-      q('#rcAmount').value = ''; q('#rcReason').value = ''; load();
-    } catch (err) { msg.textContent = err.message; }
-  });
   load();
 })();

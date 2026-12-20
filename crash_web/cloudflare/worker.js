@@ -87,8 +87,7 @@ async function getUser(request, env) {
   const sid = cookieValue(request, 'crash_sid');
   if (!sid) return null;
   const sidHash = await sha256(sid);
-  const row = await first(env.DB, `SELECT u.id, u.username, u.display_id, u.role, u.credits_milli, u.is_active, u.play_mode,
-      COALESCE((SELECT balance_milli FROM real_wallet rw WHERE rw.user_id=u.id), 0) AS real_balance_milli
+  const row = await first(env.DB, `SELECT u.id, u.username, u.display_id, u.role, u.credits_milli, u.is_active, u.play_mode
     FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.sid_hash = ? AND s.expires_at > ?`, [sidHash, Date.now()]);
   if (!row || !row.is_active) {
     await statement(env.DB, 'DELETE FROM sessions WHERE sid_hash = ?', [sidHash]).run();
@@ -103,7 +102,7 @@ function publicUser(user) {
     username: user.username,
     displayId: user.display_id,
     role: user.role,
-    credits: Number(user.play_mode === 'real' ? (user.real_balance_milli || 0) : (user.credits_milli || 0)) / SCALE,
+    credits: Number(user.play_mode === 'real' ? 0 : (user.credits_milli || 0)) / SCALE,
     mode: user.play_mode === 'real' ? 'real' : 'demo',
     mustChangePassword: false
   };
@@ -161,24 +160,29 @@ async function syncCoordinator(env) {
 }
 const ROUND_PICK = `COALESCE((SELECT id FROM rounds WHERE status IN ('BETTING', 'FLYING') ORDER BY id DESC LIMIT 1),
   (SELECT id FROM rounds WHERE status = 'CRASHED' ORDER BY id DESC LIMIT 1))`;
-// One D1 round-trip: active round, last crashed round, settings, bets (+ optional extra statements).
+// Shared round state only: do not load or expose the room-wide bet board.
+// Player state attaches at most that player's own current-round entry on demand.
 async function loadGameData(env, extra = []) {
   const results = await env.DB.batch([
     statement(env.DB, "SELECT * FROM rounds WHERE status IN ('BETTING', 'FLYING') ORDER BY id DESC LIMIT 1"),
     statement(env.DB, "SELECT * FROM rounds WHERE status = 'CRASHED' ORDER BY id DESC LIMIT 1"),
     statement(env.DB, 'SELECT key, value FROM game_settings'),
-    statement(env.DB, `SELECT b.id, b.user_id, b.stake_milli, b.status, b.cashout_multiplier,
-      b.payout_milli, u.display_id FROM bets b JOIN users u ON u.id = b.user_id
-      WHERE b.round_id = ${ROUND_PICK} ORDER BY b.id`),
     ...extra
   ]);
   const settingsMap = Object.fromEntries((results[2].results || []).map(row => [row.key, Number(row.value)]));
   return {
     round: results[0].results?.[0] || results[1].results?.[0] || null,
     paused: settingsMap.paused, pauseRequested: settingsMap.pause_requested,
-    bets: results[3].results || [],
-    extra: results.slice(4)
+    bets: [],
+    extra: results.slice(3)
   };
+}
+async function withPlayerBet(env, data, userId) {
+  if (userId == null || !data.round) return { ...data, bets: [] };
+  const bet = await first(env.DB, `SELECT b.id, b.user_id, b.stake_milli, b.status, b.cashout_multiplier,
+    b.payout_milli, u.display_id FROM bets b JOIN users u ON u.id = b.user_id
+    WHERE b.round_id = ${ROUND_PICK} AND b.user_id = ? LIMIT 1`, [userId]);
+  return { ...data, bets: bet ? [bet] : [] };
 }
 function isStale(data, now) {
   const round = data.round;
@@ -200,7 +204,21 @@ async function getGameData(env, { fresh = false, sync = false, extra = [] } = {}
   stateCache = { t: Date.now(), data };
   return data;
 }
-const toPublic = (data, userId) => publicRound(data.round, Date.now(), userId, data.paused, data.pauseRequested, data.bets);
+const toPublic = (data, userId) => {
+  const now = Date.now();
+  const round = data.round;
+  if (round?.status === 'CRASHED' && now >= Number(round.crashed_at) + RESULT_MS) {
+    if (data.paused || data.pauseRequested) {
+      return {
+        id: Number(round.id), code: null, state: 'STOPPED', serverTime: now,
+        bettingEndsAt: Number(round.betting_ends_at), startedAt: Number(round.started_at),
+        multiplier: 1, crashPoint: null,
+        pausedByAdmin: true, bets: []
+      };
+    }
+  }
+  return publicRound(round, now, userId, data.paused, data.pauseRequested, data.bets);
+};
 async function currentGameState(env, userId = null, opts = {}) {
   return toPublic(await getGameData(env, opts), userId);
 }
@@ -226,8 +244,7 @@ async function register(request, env) {
     fail('Username must be 3–20 letters, numbers or _. Password must be 10–128 characters.', 400);
   }
   await insertPlayer(env, username, password);
-  const user = await first(env.DB, `SELECT u.*, COALESCE((SELECT balance_milli FROM real_wallet rw WHERE rw.user_id=u.id),0) AS real_balance_milli
-    FROM users u WHERE u.username = ? COLLATE NOCASE`, [username]);
+  const user = await first(env.DB, 'SELECT * FROM users WHERE username = ? COLLATE NOCASE', [username]);
   const sid = await createSession(env, user.id);
   return json({ user: publicUser(user) }, 201, { 'Set-Cookie': sessionCookie(request, sid) });
 }
@@ -250,8 +267,7 @@ async function login(request, env) {
   const { username, password } = body || {};
   if (typeof username !== 'string' || typeof password !== 'string' || username.length > 20 || password.length > 128) fail('Enter your username and password', 400);
   await rateLimit(request, env, 'auth-account', 10, 15 * 60 * 1000, username);
-  const user = await first(env.DB, `SELECT u.*, COALESCE((SELECT balance_milli FROM real_wallet rw WHERE rw.user_id=u.id),0) AS real_balance_milli
-    FROM users u WHERE u.username = ? COLLATE NOCASE`, [username]);
+  const user = await first(env.DB, 'SELECT * FROM users WHERE username = ? COLLATE NOCASE', [username]);
   // Verify a fixed dummy hash for unknown users to reduce username-enumeration timing signals.
   const validPassword = await verifyPassword(password, user?.password_hash || DUMMY_PASSWORD_HASH);
   if (!user || !user.is_active || !validPassword) fail('Incorrect login details or account unavailable', 401);
@@ -267,17 +283,9 @@ async function history(env, limit = 12) {
     ORDER BY id DESC LIMIT ?`, [safeLimit]);
 }
 
-const historyCache = new Map();
-async function cachedHistory(env, limit) {
-  const key = String(limit || 12), hit = historyCache.get(key), now = Date.now();
-  if (hit && now - hit.t < 2000) return hit.rows;
-  const rows = await history(env, limit);
-  historyCache.set(key, { t: now, rows });
-  return rows;
-}
-
 async function placeBet(request, env, user) {
   requireAuth(user);
+  if (user.play_mode === 'real') fail('وضع المحفظة التجريبي للعرض فقط ولا يسمح باللعب أو خصم نقاط.', 403);
   const limited = rateLimit(request, env, 'game-action', 50, 60 * 1000, String(user.id));
   const body = await parseBody(request);
   const stakeMilli = creditsToMilli(body?.stake);
@@ -288,10 +296,7 @@ async function placeBet(request, env, user) {
     if (!Number.isFinite(value) || value < 1.01 || value > MAX_MULTIPLIER) fail('قيمة السحب التلقائي خارج النطاق');
     auto = Math.round(value * SCALE) / SCALE;
   }
-  const mode = user.play_mode === 'real' ? 'real' : 'demo';
-  if (mode === 'real') {
-    await statement(env.DB, 'INSERT OR IGNORE INTO real_wallet(user_id, balance_milli) VALUES(?, 0)', [user.id]).run();
-  }
+  const mode = 'demo';
   const [, live] = await Promise.all([
     limited,
     first(env.DB, "SELECT id FROM rounds WHERE status = 'BETTING' AND betting_ends_at > ? ORDER BY id DESC LIMIT 1", [Date.now()])
@@ -303,14 +308,13 @@ async function placeBet(request, env, user) {
       SELECT ?, ?, ?, ?, ?
       WHERE EXISTS (SELECT 1 FROM rounds WHERE id = ? AND status = 'BETTING' AND betting_ends_at > ?)
         AND EXISTS (SELECT 1 FROM users WHERE id = ? AND is_active = 1)
-        AND ((? = 'demo' AND EXISTS (SELECT 1 FROM users WHERE id = ? AND credits_milli >= ?))
-          OR (? = 'real' AND EXISTS (SELECT 1 FROM real_wallet WHERE user_id = ? AND balance_milli >= ?)))
+        AND EXISTS (SELECT 1 FROM users WHERE id = ? AND credits_milli >= ?)
         AND NOT EXISTS (SELECT 1 FROM bets WHERE round_id = ? AND user_id = ?)
-        AND (? = 'real' OR (SELECT value FROM game_settings WHERE key = 'reserve_milli') >=
-          COALESCE((SELECT SUM(stake_milli * 29) FROM bets WHERE status = 'ACTIVE' AND mode='demo'), 0) + (? * 29))
+        AND (SELECT value FROM game_settings WHERE key = 'reserve_milli') >=
+          COALESCE((SELECT SUM(stake_milli * 29) FROM bets WHERE status = 'ACTIVE' AND mode='demo'), 0) + (? * 29)
       RETURNING id`,
       [live.id, user.id, stakeMilli, auto, mode, live.id, Date.now(), user.id,
-       mode, user.id, stakeMilli, mode, user.id, stakeMilli, live.id, user.id, mode, stakeMilli]).first();
+       user.id, stakeMilli, live.id, user.id, stakeMilli]).first();
   } catch (error) {
     if (/unique/i.test(String(error?.message || error))) fail('لديك مشاركة بالفعل في هذه الجولة');
     if (/virtual reserve/i.test(String(error?.message || error))) fail('الخزنة التجريبية لا تغطي الحد الأقصى للعوائد');
@@ -319,18 +323,18 @@ async function placeBet(request, env, user) {
   if (!inserted) {
     const existing = await first(env.DB, 'SELECT status FROM bets WHERE round_id = ? AND user_id = ?', [live.id, user.id]);
     if (existing) fail('لديك مشاركة بالفعل في هذه الجولة');
-    const current = mode === 'real'
-      ? await first(env.DB, 'SELECT balance_milli AS balance FROM real_wallet WHERE user_id=?', [user.id])
-      : await first(env.DB, 'SELECT credits_milli AS balance FROM users WHERE id=? AND is_active=1', [user.id]);
+    const current = await first(env.DB, 'SELECT credits_milli AS balance FROM users WHERE id=? AND is_active=1', [user.id]);
     if (!current || Number(current.balance) < stakeMilli) fail('رصيد المحاكاة غير كافٍ');
     fail('تعذر تسجيل المشاركة؛ حدّث الصفحة وحاول مرة أخرى');
   }
-  const data = await getGameData(env, { fresh: true, extra: [statement(env.DB, `SELECT u.*, COALESCE((SELECT balance_milli FROM real_wallet rw WHERE rw.user_id=u.id),0) AS real_balance_milli FROM users u WHERE u.id = ?`, [user.id])] });
+  const base = await getGameData(env, { fresh: true, extra: [statement(env.DB, 'SELECT * FROM users WHERE id = ?', [user.id])] });
+  const data = await withPlayerBet(env, base, user.id);
   return json({ user: publicUser(data.extra[0].results[0]), state: toPublic(data, user.id) });
 }
 
 async function cashout(request, env, user) {
   requireAuth(user);
+  if (user.play_mode === 'real') fail('وضع المحفظة التجريبي للعرض فقط ولا يسمح باللعب أو التسوية.', 403);
   await rateLimit(request, env, 'game-action', 50, 60 * 1000);
   const now = Date.now();
   const row = await first(env.DB, `SELECT r.id, r.betting_ends_at, r.crash_point, b.stake_milli, b.auto_cashout, b.mode
@@ -352,28 +356,10 @@ async function cashout(request, env, user) {
   const updatedBet = await statement(env.DB, `UPDATE bets SET status = 'CASHED_OUT', cashout_multiplier = ?, payout_milli = ?
     WHERE round_id = ? AND user_id = ? AND status = 'ACTIVE' RETURNING id`, [multiplier, payout, row.id, user.id]).first();
   if (!updatedBet) fail('No active bet to cash out');
-  const data = await getGameData(env, { fresh: true, extra: [statement(env.DB, `SELECT u.credits_milli,
-    COALESCE((SELECT balance_milli FROM real_wallet rw WHERE rw.user_id=u.id),0) AS real_balance_milli
-    FROM users u WHERE u.id = ?`, [user.id])] });
+  const base = await getGameData(env, { fresh: true, extra: [statement(env.DB, 'SELECT credits_milli FROM users WHERE id = ?', [user.id])] });
+  const data = await withPlayerBet(env, base, user.id);
   const settled = data.extra[0].results[0];
-  return json({ payout: payout / SCALE, balance: Number(row.mode === 'real' ? settled.real_balance_milli : settled.credits_milli) / SCALE, multiplier, state: toPublic(data, user.id) });
-}
-
-async function accountSummary(env, user) {
-  requireAuth(user);
-  const [accountRes, statsRes, ledgerRes] = await env.DB.batch([
-    statement(env.DB, 'SELECT id, username, display_id, credits_milli, created_at FROM users WHERE id = ?', [user.id]),
-    statement(env.DB, `SELECT COUNT(*) AS rounds,
-      SUM(CASE WHEN status = 'CASHED_OUT' THEN 1 ELSE 0 END) AS wins,
-      COALESCE(SUM(payout_milli - stake_milli), 0) AS net_milli FROM bets WHERE user_id = ?`, [user.id]),
-    statement(env.DB, `SELECT amount_milli / 1000.0 AS amount, reason, created_at
-      FROM credit_ledger WHERE user_id = ? ORDER BY id DESC LIMIT 20`, [user.id])
-  ]);
-  const account = accountRes.results[0], stats = statsRes.results[0], ledger = ledgerRes.results || [];
-  return json({
-    user: { username: account.username, displayId: account.display_id, credits: Number(account.credits_milli) / SCALE, created_at: account.created_at },
-    stats: { rounds: Number(stats.rounds || 0), wins: Number(stats.wins || 0), net: Number(stats.net_milli) / SCALE }, ledger
-  });
+  return json({ payout: payout / SCALE, balance: Number(settled.credits_milli) / SCALE, multiplier, state: toPublic(data, user.id) });
 }
 
 async function adminOverview(env) {
@@ -400,6 +386,31 @@ async function adminOverview(env) {
     recent: await history(env, 10),
     game: { pausedByAdmin: !!s.paused || !!s.pause_requested, state: state?.state || 'BETTING' }
   });
+}
+
+async function adminSystemHealth(env) {
+  const startedAt = Date.now();
+  let databaseStatus = 'ok', databaseLatencyMs = null;
+  try {
+    const begin = Date.now();
+    await first(env.DB, 'SELECT 1 AS ok');
+    databaseLatencyMs = Date.now() - begin;
+  } catch {
+    databaseStatus = 'error';
+  }
+  let coordinatorStatus = 'ok';
+  try { await syncCoordinator(env); } catch { coordinatorStatus = 'degraded'; }
+  const [sessions, activeBets, activeRound, recentLimits] = await Promise.all([
+    first(env.DB, 'SELECT COUNT(*) AS total FROM sessions WHERE expires_at > ?', [Date.now()]).catch(() => ({ total: 0 })),
+    first(env.DB, "SELECT COUNT(*) AS total FROM bets WHERE status='ACTIVE'").catch(() => ({ total: 0 })),
+    first(env.DB, "SELECT status FROM rounds WHERE status IN ('BETTING','FLYING') ORDER BY id DESC LIMIT 1").catch(() => null),
+    first(env.DB, 'SELECT COALESCE(SUM(request_count),0) AS total FROM api_rate_limits WHERE window_started_at >= ?', [Date.now() - 10 * 60 * 1000]).catch(() => ({ total: 0 }))
+  ]);
+  return json({ generatedAt: Date.now(), durationMs: Date.now() - startedAt,
+    database: { status: databaseStatus, latencyMs: databaseLatencyMs },
+    coordinator: { status: coordinatorStatus },
+    activity: { activeSessions: Number(sessions?.total || 0), activeBets: Number(activeBets?.total || 0), requestsLast10Min: Number(recentLimits?.total || 0) },
+    game: { state: activeRound?.status || 'STOPPED' } });
 }
 
 async function adminReport(env, url) {
@@ -458,8 +469,7 @@ async function adminGamesStats(env, url) {
   const sum = rows => Object.fromEntries(rows.map(x => [x.mode, { games: Number(x.games), players: Number(x.players), wins: Number(x.wins || 0),
     staked: Number(x.staked) / SCALE, paid: Number(x.paid) / SCALE }]));
   const money = rows => rows.map(x => ({ ...x, games: Number(x.games), staked: Number(x.staked) / SCALE, paid: x.paid == null ? undefined : Number(x.paid) / SCALE, net: x.net == null ? undefined : Number(x.net) / SCALE }));
-  const walletsTotal = await first(env.DB, 'SELECT COALESCE(SUM(balance_milli),0) AS total FROM real_wallet');
-  return json({ realWalletsTotal: Number(walletsTotal.total) / SCALE, range: { from, to }, crash: sum(crashSum), apple: sum(appleSum), appleLevels: money(appleLevels),
+  return json({ range: { from, to }, crash: sum(crashSum), apple: sum(appleSum), appleLevels: money(appleLevels),
     daily: [...money(crashDaily).map(x => ({ ...x, game: 'crash' })), ...money(appleDaily).map(x => ({ ...x, game: 'apple' }))],
     players: [...money(crashPlayers).map(x => ({ ...x, game: 'crash' })), ...money(applePlayers).map(x => ({ ...x, game: 'apple' }))] });
 }
@@ -492,10 +502,12 @@ async function routeApi(request, env) {
     maxMultiplier: MAX_MULTIPLIER, growthRate: GROWTH_RATE, bettingSeconds: 6.3
   });
   if (path === '/api/game/state' && method === 'GET') {
-    const [user, data] = await Promise.all([getUser(request, env), getGameData(env)]);
+    const [user, base] = await Promise.all([getUser(request, env), getGameData(env)]);
+    const data = await withPlayerBet(env, base, user?.id ?? null);
     return json(toPublic(data, user?.id ?? null));
   }
-  if (path === '/api/game/history' && method === 'GET') return json({ rounds: await cachedHistory(env, url.searchParams.get('limit')) });
+  if (path === '/api/game/history' && method === 'GET') return json({ error: 'Round history is disabled' }, 404);
+  if (path === '/api/account/summary' && method === 'GET') return json({ error: 'عرض الأداء وسجل النشاط للاعبين غير متاح.' }, 404);
   const user = await getUser(request, env);
   if (path.startsWith('/api/admin/')) {
     requireAdmin(user);
@@ -514,15 +526,9 @@ async function routeApi(request, env) {
   if (path === '/api/auth/me' && method === 'GET') return json({ user: user ? publicUser(user) : null });
   if (path === '/api/game/bet' && method === 'POST') return placeBet(request, env, user);
   if (path === '/api/game/cashout' && method === 'POST') return cashout(request, env, user);
-  if (path === '/api/account/summary' && method === 'GET') return accountSummary(env, user);
   if (path === '/api/wallet/summary' && method === 'GET') {
     requireAuth(user);
-    await statement(env.DB, 'INSERT OR IGNORE INTO real_wallet(user_id, balance_milli) VALUES(?, 0)', [user.id]).run();
-    const [bal, ledger] = await Promise.all([
-      first(env.DB, 'SELECT balance_milli FROM real_wallet WHERE user_id = ?', [user.id]),
-      all(env.DB, 'SELECT amount_milli / 1000.0 AS amount, reason, created_at FROM real_ledger WHERE user_id = ? ORDER BY id DESC LIMIT 30', [user.id])
-    ]);
-    return json({ real: Number(bal.balance_milli) / SCALE, ledger });
+    return json({ balance: 0, active: false, available: false, message: 'محفظة تجريبية للعرض فقط. لا توجد أرصدة قابلة للاستخدام أو معاملات مالية.' });
   }
   if (path === '/api/account/mode' && method === 'POST') {
     requireAuth(user);
@@ -535,28 +541,8 @@ async function routeApi(request, env) {
   }
 
   if (path === '/api/admin/overview' && method === 'GET') { requireAdmin(user); return adminOverview(env); }
+  if (path === '/api/admin/system-health' && method === 'GET') { requireAdmin(user); return adminSystemHealth(env); }
   if (path === '/api/admin/report' && method === 'GET') { requireAdmin(user); return adminReport(env, url); }
-  if (path === '/api/admin/real-credit' && method === 'POST') {
-    requireAdmin(user);
-    const body = await parseBody(request);
-    const username = String(body?.username || '').trim().slice(0, 20);
-    const amountMilli = signedMilli(body?.amount);
-    const reason = String(body?.reason || '').trim().slice(0, 120);
-    if (!username || !amountMilli || reason.length < 4) fail('اكتب اسم اللاعب والمبلغ وسبب العملية (4 أحرف على الأقل)');
-    const target = await first(env.DB, "SELECT id FROM users WHERE username = ? COLLATE NOCASE AND role = 'player'", [username]);
-    if (!target) fail('اللاعب غير موجود', 404);
-    await statement(env.DB, 'INSERT OR IGNORE INTO real_wallet(user_id, balance_milli) VALUES(?, 0)', [target.id]).run();
-    let results;
-    try {
-      results = await env.DB.batch([
-        statement(env.DB, 'UPDATE real_wallet SET balance_milli = balance_milli + ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? RETURNING balance_milli', [amountMilli, target.id]),
-        statement(env.DB, "INSERT INTO real_ledger(user_id, amount_milli, reason, ref) VALUES(?, ?, 'ADMIN_ADJUST', ?)", [target.id, amountMilli, reason]),
-        statement(env.DB, 'INSERT INTO admin_audit(admin_id, target_user_id, action, details) VALUES(?, ?, ?, ?)', [user.id, target.id, 'REAL_WALLET_ADJUST', `${amountMilli / SCALE}: ${reason}`])
-      ]);
-    } catch (e) { fail('التعديل هيخلي الرصيد سالب'); }
-    const row = results[0].results[0];
-    return json({ username, real: Number(row.balance_milli) / SCALE });
-  }
   if (path === '/api/admin/games-stats' && method === 'GET') { requireAdmin(user); return adminGamesStats(env, url); }
   if (path === '/api/admin/rounds' && method === 'GET') { requireAdmin(user); return adminRounds(env, url); }
   if (path === '/api/admin/users' && method === 'GET') {

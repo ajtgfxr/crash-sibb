@@ -26,7 +26,7 @@
     <div class="admin-heading">
       <div>
         <h1>لوحة التحكم</h1>
-        <p class="ad-intro">من هنا تتابع اللاعبين والأرباح وتتحكم في اللعبة. اختر القسم الذي تريده من الأزرار التالية.</p>
+        <p class="ad-intro">إدارة المحاكاة الافتراضية وحسابات اللاعبين، مع مراقبة صحة الخدمات وسجل إجراءات الإدارة.</p>
       </div>
     </div>
 
@@ -35,7 +35,7 @@
     <nav class="ad-tabs" aria-label="أقسام لوحة التحكم">
       <button type="button" class="ad-tab on" data-tab="home">🏠 <b>الرئيسية</b><small>ملخص سريع</small></button>
       <button type="button" class="ad-tab" data-tab="players">👥 <b>اللاعبون</b><small>الحسابات والرصيد</small></button>
-      <button type="button" class="ad-tab" data-tab="money">💰 <b>إضافة رصيد</b><small>لوضع المال الحقيقي</small></button>
+      <button type="button" class="ad-tab" data-tab="health">🩺 <b>صحة النظام</b><small>مراقبة التشغيل</small></button>
       <button type="button" class="ad-tab" data-tab="profit">📊 <b>الأرباح</b><small>أرقام الألعاب</small></button>
       <button type="button" class="ad-tab" data-tab="log">📜 <b>السجل</b><small>من فعل ماذا</small></button>
     </nav>
@@ -93,38 +93,31 @@
       </article>
     </section>
 
-    <!-- 3) إضافة رصيد -->
-    <section class="ad-pane" id="pane-money">
-      <article class="panel ad-form-card">
-        <div class="panel-title"><div>
-          <h3>إضافة أو خصم رصيد (وضع العب واكسب مال حقيقي)</h3>
-          <p class="panel-help">اتبع الخطوات الثلاث ثم اضغط «تنفيذ». كل عملية تُسجَّل في قسم «السجل».</p>
-        </div></div>
-        <div class="ad-steps">
-          <label class="ad-field"><span><i>1</i> اسم اللاعب</span><input id="rcUser" class="text-input" placeholder="اكتب اسم اللاعب كما هو بالضبط" autocomplete="off"></label>
-          <label class="ad-field"><span><i>2</i> ماذا تريد؟</span>
-            <select id="rcType" class="text-input"><option value="add">➕ إضافة رصيد</option><option value="deduct">➖ خصم رصيد</option></select></label>
-          <label class="ad-field"><span><i>3</i> المبلغ</span><input id="rcAmount" class="text-input" type="number" min="0" step="0.01" placeholder="اكتب رقمًا فقط، مثال: 500"></label>
-          <label class="ad-field"><span>السبب (مطلوب)</span><input id="rcReason" class="text-input" maxlength="120" placeholder="مثال: هدية ترحيب"></label>
+    <!-- 3) صحة النظام -->
+    <section class="ad-pane" id="pane-health">
+      <article class="panel health-panel">
+        <div class="panel-title"><div><h3>مراقبة صحة النظام</h3><p class="panel-help">مؤشرات تشغيل مباشرة من الخادم وقاعدة البيانات. هذه الصفحة للمسؤول فقط.</p></div><button class="btn btn-outline" id="refreshHealth" type="button">تحديث الحالة</button></div>
+        <div class="health-cards">
+          <div class="health-card"><span>قاعدة بيانات D1</span><b id="healthDb">—</b><small id="healthDbLatency">زمن الاستجابة: —</small></div>
+          <div class="health-card"><span>منسّق الجولات</span><b id="healthCoordinator">—</b><small>Durable Object</small></div>
+          <div class="health-card"><span>الجلسات النشطة</span><b id="healthSessions">—</b><small>جلسات غير منتهية</small></div>
+          <div class="health-card"><span>المشاركات النشطة</span><b id="healthBets">—</b><small>في الجولات الحالية</small></div>
+          <div class="health-card"><span>طلبات آخر 10 دقائق</span><b id="healthRequests">—</b><small>عداد مراقبة API</small></div>
+          <div class="health-card"><span>حالة الجولة</span><b id="healthGame">—</b><small id="healthUpdated">آخر تحديث: —</small></div>
         </div>
-        <div class="ad-actions"><button id="rcSave" class="btn btn-primary" type="button">تنفيذ</button><span id="rcMsg" class="form-message" role="status"></span></div>
-        <p class="ad-note">مجموع أرصدة هذا الوضع عند كل اللاعبين الآن: <b id="gsWallets">—</b></p>
-        <p class="ad-note">ملحوظة: لا توجد بوابة دفع متصلة بعد، لذلك يتم تعديل هذا الرصيد يدويًا من هنا فقط.</p>
+        <p class="ad-note" id="healthSummary">جارٍ فحص الخدمات…</p>
       </article>
-      <article class="panel ad-help">
-        <b>تريد تعديل الرصيد التجريبي؟</b>
-        <p>اذهب إلى قسم «👥 اللاعبون» وبجوار اسم اللاعب اضغط «تعديل الرصيد».</p>
-      </article>
+      <article class="panel ad-help"><b>إعدادات المحاكاة</b><p>الأرصدة افتراضية فقط. وضع المحفظة معطل بالكامل للعب والإيداع والسحب، ولا توجد أي بوابة دفع مرتبطة.</p><p>تغيير قواعد المحاكاة أو أي Migration في D1 يجب اختباره على قاعدة تجريبية وأخذ نسخة احتياطية قبل تطبيقه على الإنتاج.</p></article>
     </section>
 
     <!-- 4) الأرباح -->
     <section class="ad-pane" id="pane-profit">
       <article class="panel" id="gamesPanel">
         <div class="panel-title report-title">
-          <div><h3>أرباح الألعاب</h3><p class="panel-help">لكل لعبة ولكل وضع أرقام منفصلة. <b>ربح المنصة = مجموع الرهانات − ما دُفع للاعبين</b>. اختر ما تريد ثم اضغط «عرض».</p></div>
+          <div><h3>تحليلات المحاكاة</h3><p class="panel-help">تقارير داخلية للمسؤول عن الجولات والنقاط الافتراضية المستخدمة والمردودة. لا تعرض هذه البيانات للاعبين.</p></div>
           <div class="report-actions">
             <label><span>اللعبة</span><select id="gsGame" class="text-input"><option value="all">الكل</option><option value="crash">الطيارة</option><option value="apple">تفاحة الحظ</option></select></label>
-            <label><span>الوضع</span><select id="gsMode" class="text-input"><option value="all">الكل</option><option value="demo">تجريبي</option><option value="real">العب واكسب مال حقيقي</option></select></label>
+            <label><span>الوضع</span><select id="gsMode" class="text-input"><option value="all">الكل</option><option value="demo">تجريبي</option><option value="real">وضع محفظة قديم (معطل)</option></select></label>
             <label><span>من تاريخ</span><input id="gsFrom" type="date"></label>
             <label><span>إلى تاريخ</span><input id="gsTo" type="date"></label>
             <button id="gsRun" class="btn btn-primary" type="button">عرض</button>

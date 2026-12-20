@@ -164,3 +164,5 @@ html[dir="rtl"] .admin-page .report-actions{direction:rtl}
   .admin-page .report-actions{justify-content:flex-start}
   .admin-page .report-actions label{flex:1 1 140px}
 }
+
+.health-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:18px}.health-card{min-width:0;padding:16px;border:1px solid var(--line);border-radius:8px;background:rgba(101,229,220,.035)}.health-card span{display:block;font-size:10px;color:#8295ab}.health-card b{display:block;margin:10px 0 5px;font:700 21px var(--mono);color:#dce8f4}.health-card small{font-size:9px;color:#7589a0}.health-card b.health-ok{color:#65e5b4}.health-card b.health-bad{color:#ff9a9a}.health-panel>.ad-note{padding:0 18px 18px}@media(max-width:700px){.health-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:420px){.health-cards{grid-template-columns:1fr}}

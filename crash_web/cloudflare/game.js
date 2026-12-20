@@ -56,7 +56,7 @@ async function createRound(db, now, gameSettings) {
 }
 
 async function cashoutBet(db, bet, multiplier) {
-  // Demo mode includes a modest learning bonus; the unified simulation wallet keeps the base 70% RTP.
+  // Demo mode includes a modest learning bonus. The older unified-wallet path is disabled in the current Worker.
   const base = payoutMilli(Number(bet.stake_milli), multiplier);
   const payout = bet.mode === 'demo' ? Math.floor(base * 1.15) : base;
   await statement(db, `UPDATE bets SET status = 'CASHED_OUT', cashout_multiplier = ?, payout_milli = ?
@@ -179,8 +179,6 @@ export function publicRound(round, now, userId, paused, pauseRequested, bets = [
     startedAt: Number(round.started_at),
     multiplier: state === 'FLYING' ? multiplierAt(Number(round.betting_ends_at), now) : 1,
     crashPoint: round.status === 'CRASHED' ? Number(round.crash_point) : null,
-    totalBets: Number(round.total_bets_milli) / SCALE,
-    totalPayouts: Number(round.total_payouts_milli) / SCALE,
     pausedByAdmin: !!paused || !!pauseRequested,
     bets: bets.map(bet => ({
       displayId: bet.display_id,

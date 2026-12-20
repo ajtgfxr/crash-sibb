@@ -2,16 +2,16 @@
 // with crypto randomness at game start and is never sent to the client until the game ends.
 const SCALE = 1000;
 const COLS = 5, ROWS = 5;
-export const APPLE_RTP = 0.70;               // unified simulation wallet: 70% RTP
+export const APPLE_RTP = 0.70;               // Legacy RTP kept for old database rows only
 export const APPLE_DEMO_RTP = 0.82;           // demo learning mode: modestly more forgiving
 const MIN_STAKE = 5, MAX_STAKE = 1000;
 const DEMO_START_MILLI = 10000 * SCALE;
 const BOMB_OPTIONS = [2, 3, 4];
-// Demo balance is per game (apple_wallet). Real balance is ONE wallet shared by every game (real_wallet).
-const walletTable = m => (m === 'real' ? 'real_wallet' : 'apple_wallet');
+// This game is available only in the virtual demo mode. The legacy wallet table is not used.
+const walletTable = () => 'apple_wallet';
 
 // Cumulative multiplier after k safe picks = RTP / P(survive k rows).
-// So EV of cashing out after ANY row is exactly 0.70 x stake.
+// Current player sessions use APPLE_DEMO_RTP; APPLE_RTP remains for legacy rows only.
 export function ladder(bombs, rtp = APPLE_RTP) {
   const p = (COLS - bombs) / COLS;
   return Array.from({ length: ROWS }, (_, i) => Math.floor(rtp / Math.pow(p, i + 1) * SCALE + 1e-6) / SCALE);
@@ -36,17 +36,14 @@ export async function handleApple(c) {
   const { path, method, env, user, request, json, fail, parseBody, rateLimit, first, all, statement } = c;
   const db = env.DB;
   if (path === '/api/apple/config' && method === 'GET') {
-    return json({ rtp: APPLE_DEMO_RTP, demoRtp: APPLE_DEMO_RTP, unifiedRtp: APPLE_RTP, cols: COLS, rows: ROWS, minStake: MIN_STAKE, maxStake: MAX_STAKE,
-      levels: BOMB_OPTIONS.map(b => ({ bombs: b, ladder: ladder(b, APPLE_DEMO_RTP) })),
-      unifiedLevels: BOMB_OPTIONS.map(b => ({ bombs: b, ladder: ladder(b, APPLE_RTP) })) });
+    return json({ rtp: APPLE_DEMO_RTP, cols: COLS, rows: ROWS, minStake: MIN_STAKE, maxStake: MAX_STAKE,
+      levels: BOMB_OPTIONS.map(b => ({ bombs: b, ladder: ladder(b, APPLE_DEMO_RTP) })) });
   }
   if (!user) fail('سجّل الدخول أولاً', 401);
-  const mode = user.play_mode === 'real' ? 'real' : 'demo';
+  if (user.play_mode === 'real') fail('وضع المحفظة التجريبي للعرض فقط ولا يسمح باللعب أو خصم نقاط.', 403);
+  const mode = 'demo';
   await rateLimit(request, env, 'apple', 90, 60 * 1000, String(user.id));
-  await db.batch([
-    statement(db, 'INSERT OR IGNORE INTO apple_wallet(user_id, balance_milli) VALUES(?, ?)', [user.id, DEMO_START_MILLI]),
-    statement(db, 'INSERT OR IGNORE INTO real_wallet(user_id, balance_milli) VALUES(?, 0)', [user.id])
-  ]);
+  await statement(db, 'INSERT OR IGNORE INTO apple_wallet(user_id, balance_milli) VALUES(?, ?)', [user.id, DEMO_START_MILLI]);
 
   const wallet = async () => Number((await first(db, `SELECT balance_milli FROM ${walletTable(mode)} WHERE user_id = ?`, [user.id])).balance_milli);
   const activeGame = () => first(db, "SELECT * FROM apple_games WHERE user_id = ? AND status = 'ACTIVE'", [user.id]);
@@ -59,12 +56,8 @@ export async function handleApple(c) {
     const mult = ladder(Number(g.bombs), g.mode === 'demo' ? APPLE_DEMO_RTP : APPLE_RTP)[row - 1];
     const payout = payoutOf(Number(g.stake_milli), mult);
     const table = walletTable(g.mode);
-    const ledger = g.mode === 'real'
-      ? [statement(db, "INSERT INTO real_ledger(user_id, amount_milli, reason, ref) SELECT ?, ?, 'APPLE_WIN', ? WHERE EXISTS (SELECT 1 FROM apple_games WHERE id=? AND status='CASHED' AND credited=0)", [user.id, payout, `apple:${g.id}`, g.id])]
-      : [];
     await db.batch([
       statement(db, "UPDATE apple_games SET status='CASHED', payout_milli=?, finished_at=? WHERE id=? AND user_id=? AND status='ACTIVE'", [payout, Date.now(), g.id, user.id]),
-      ...ledger,
       statement(db, `UPDATE ${table} SET balance_milli = balance_milli + ?, updated_at = CURRENT_TIMESTAMP WHERE user_id=? AND EXISTS (SELECT 1 FROM apple_games WHERE id=? AND status='CASHED' AND credited=0)`, [payout, user.id, g.id]),
       statement(db, "UPDATE apple_games SET credited=1 WHERE id=? AND status='CASHED' AND credited=0", [g.id])
     ]);
@@ -73,9 +66,7 @@ export async function handleApple(c) {
 
   if (path === '/api/apple/state' && method === 'GET') {
     const g = await activeGame();
-    const rows = await all(db, "SELECT stake_milli, payout_milli, status, bombs, row FROM apple_games WHERE user_id=? AND mode=? AND status!='ACTIVE' ORDER BY id DESC LIMIT 10", [user.id, mode]);
-    return json({ balance: (await wallet()) / SCALE, game: view(g),
-      history: rows.map(r => ({ stake: Number(r.stake_milli) / SCALE, payout: Number(r.payout_milli) / SCALE, status: r.status, bombs: Number(r.bombs), rows: Number(r.row) })) });
+    return json({ balance: (await wallet()) / SCALE, game: view(g) });
   }
 
   if (path === '/api/apple/start' && method === 'POST') {
@@ -87,14 +78,13 @@ export async function handleApple(c) {
     if (await activeGame()) fail('عندك لعبة شغالة بالفعل');
     const table = walletTable(mode);
     const debit = await statement(db, `UPDATE ${table} SET balance_milli = balance_milli - ?, updated_at = CURRENT_TIMESTAMP WHERE user_id=? AND balance_milli >= ? RETURNING balance_milli`, [stakeMilli, user.id, stakeMilli]).first();
-    if (!debit) fail(mode === 'real' ? 'رصيد المحاكاة الموحد غير كافٍ. لا توجد مدفوعات فعلية مفعّلة.' : 'الرصيد غير كافٍ');
+    if (!debit) fail('الرصيد الافتراضي غير كافٍ');
     try {
       await statement(db, 'INSERT INTO apple_games(user_id, stake_milli, bombs, layout, created_at, mode) VALUES(?,?,?,?,?,?)', [user.id, stakeMilli, bombs, JSON.stringify(makeLayout(bombs)), Date.now(), mode]).run();
     } catch (e) {
       await statement(db, `UPDATE ${table} SET balance_milli = balance_milli + ? WHERE user_id=?`, [stakeMilli, user.id]).run();
       fail('عندك لعبة شغالة بالفعل');
     }
-    if (mode === 'real') await statement(db, "INSERT INTO real_ledger(user_id, amount_milli, reason, ref) VALUES(?, ?, 'APPLE_BET', ?)", [user.id, -stakeMilli, 'apple-start']).run();
     return json({ balance: (await wallet()) / SCALE, game: view(await activeGame()) });
   }
 
@@ -130,7 +120,6 @@ export async function handleApple(c) {
   }
 
   if (path === '/api/apple/refill' && method === 'POST') {
-    if (mode === 'real') fail('إعادة الشحن متاحة لرصيد التدريب فقط', 403);
     if (await activeGame()) fail('أنهِ اللعبة الحالية أولاً');
     const row = await statement(db, 'UPDATE apple_wallet SET balance_milli = ? WHERE user_id=? AND balance_milli < ? RETURNING balance_milli', [DEMO_START_MILLI, user.id, MIN_STAKE * SCALE]).first();
     if (!row) fail('رصيدك لسه كافي للعب');

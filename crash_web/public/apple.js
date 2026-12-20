@@ -2,7 +2,7 @@
   'use strict';
   const S = window.Site, $ = s => document.querySelector(s);
   const fmt = n => Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  let cfg = null, bombs = 2, game = null, balance = 0, busy = false, lastEnd = null;
+  let cfg = null, bombs = 2, game = null, balance = 0, busy = false;
   const real = () => S.mode === 'real';
 
   const say = (t, cls = '') => { const m = $('#apMsg'); m.textContent = t; m.className = 'ap-msg ' + cls; };
@@ -11,7 +11,7 @@
     $('#apLevels').querySelectorAll('button').forEach(b => b.addEventListener('click', () => { if (game && game.status === 'ACTIVE') return; bombs = +b.dataset.b; levels(); draw(); }));
   }
   function draw() {
-    const previewLevels = S.mode === 'real' ? cfg.unifiedLevels : cfg.levels;
+    const previewLevels = cfg.levels;
     const lad = (game ? game.ladder : previewLevels.find(l => l.bombs === bombs).ladder);
     const active = game && game.status === 'ACTIVE', cur = game ? game.row : -1;
     let html = '';
@@ -33,17 +33,14 @@
     }
     $('#apGrid').innerHTML = html;
     $('#apGrid').querySelectorAll('.ap-cell:not(:disabled)').forEach(b => b.addEventListener('click', () => pick(+b.dataset.c)));
-    $('#apBal').textContent = real() ? fmt(balance) + ' (العب واكسب مال حقيقي)' : fmt(balance) + ' CR (تجريبي)';
+    $('#apBal').textContent = fmt(balance) + ' CR (افتراضي)';
     $('#apStart').disabled = busy || active;
     $('#apCash').disabled = busy || !active || game.row < 1;
     $('#apCash').textContent = active && game.row > 0 ? `اسحب ${fmt(game.stake * lad[game.row - 1])}` : 'اسحب';
-    $('#apRefill').classList.toggle('sx-hidden', real() || active || balance >= cfg.minStake);
-  }
-  function history(rows) {
-    $('#apHist').innerHTML = rows.length ? rows.map(h => `<div class="ap-hist-row"><span>${fmt(h.stake)}</span><span class="${h.status === 'CASHED' ? 'w' : 'l'}">${h.status === 'CASHED' ? '+' + fmt(h.payout) : 'خسارة'}</span></div>`).join('') : 'لسه مفيش ألعاب.';
+    $('#apRefill').classList.toggle('sx-hidden', active || balance >= cfg.minStake);
   }
   async function refresh() {
-    const d = await S.api('/api/apple/state'); balance = d.balance; game = d.game; history(d.history); draw();
+    const d = await S.api('/api/apple/state'); balance = d.balance; game = d.game; draw();
   }
   async function act(fn) {
     if (busy) return; busy = true; draw();
@@ -54,13 +51,11 @@
     game = d.game; balance = d.balance;
     if (d.result === 'lost') say('تفاحة فاسدة! خسرت الجولة.', 'lose');
     else say(`مبروك! سحبت ${fmt(d.payout)} (x${d.multiplier})`, 'win');
-    S.api('/api/apple/state').then(x => history(x.history)).catch(() => {});
-    S.nudge();
+
   }
   const start = () => act(async () => {
     const stake = Number($('#apStake').value);
-    if (real() && !S.termsOk()) return S.goDeposit();
-    if (real() && balance < Math.max(stake, cfg.minStake)) { say('رصيدك غير كافٍ. صفحة الدفع غير مفعّلة بعد.', 'lose'); return S.goDeposit(); }
+    if (real()) { S.goDeposit(); return; }
     const d = await S.api('/api/apple/start', { method: 'POST', body: { stake, bombs } });
     game = d.game; balance = d.balance; say('اختار تفاحة من الصف السفلي');
   });
@@ -77,9 +72,9 @@
     document.querySelectorAll('[data-s]').forEach(b => b.addEventListener('click', () => { $('#apStake').value = b.dataset.s; }));
     $('#apRefill').addEventListener('click', () => act(async () => { const d = await S.api('/api/apple/refill', { method: 'POST' }); balance = d.balance; say('تم شحن الرصيد التجريبي'); }));
     await S.ready;
+    if (real()) { location.replace('/wallet.html'); return; }
     if (!S.user) { say('سجّل الدخول عشان تبدأ اللعب'); $('#apStart').textContent = 'سجّل الدخول'; $('#apStart').onclick = () => S.openAuth(); $('#apStart').disabled = false; $('#apStart').removeEventListener('click', start); return; }
     await refresh();
-    if (real() && balance < cfg.minStake) say('رصيدك غير كافٍ. صفحة الدفع غير مفعّلة بعد.');
   }
   init().catch(e => say(e.message, 'lose'));
 })();

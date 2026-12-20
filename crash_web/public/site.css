@@ -71,3 +71,9 @@ details.sx-faq{border-bottom:1px solid var(--sx-line);padding:10px 0}details.sx-
   .sx-side .sx-badge{max-width:172px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px}
   .sx-side .sx-btn{padding-inline:10px}
 }
+
+/* Empty wallet preview and PWA-friendly layout */
+.sx-wallet-preview{min-height:340px;display:grid;place-items:center;text-align:center;padding:clamp(20px,5vw,44px)}
+.sx-wallet-empty{max-width:620px;margin:auto}.sx-wallet-empty>span{display:inline-grid;place-items:center;width:76px;height:76px;border-radius:22px;background:rgba(202,169,93,.1);border:1px solid rgba(202,169,93,.25);color:var(--sx-gold)}
+.sx-wallet-balance{max-width:280px;margin:22px auto;padding:18px;border-radius:14px;border:1px solid var(--sx-line);background:#090d12;display:grid;gap:6px}.sx-wallet-balance strong{font-size:34px;color:var(--sx-gold);font-variant-numeric:tabular-nums}.sx-wallet-balance small{color:var(--sx-muted)}
+.sx-wallet-empty .sx-btn{margin-top:12px}

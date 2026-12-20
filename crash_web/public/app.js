@@ -2,7 +2,7 @@ const $ = s => document.querySelector(s);
 const audio = window.crashAudio;
 let GROWTH_RATE = 0.14, MIN_BET = 5, MAX_BET = 5000, MAX_MULTIPLIER = 25;
 const RING = 175.93;
-const state = { user:null, round:null, roundKey:'', offset:0, polledAt:0, toastTimer:null, lossRound:null, betBusy:false, cashBusy:false, offline:false, authMode:'login', pendingQuickAccount:null, rebetReady:false, history:[], spectator:false, summary:null };
+const state = { user:null, round:null, roundKey:'', offset:0, polledAt:0, toastTimer:null, lossRound:null, betBusy:false, cashBusy:false, offline:false, authMode:'login', pendingQuickAccount:null, rebetReady:false, spectator:false };
 
 // localStorage can throw in private mode; the game must keep running.
 const store = {
@@ -13,26 +13,26 @@ let lang = store.get('crashlab.lang') === 'en' ? 'en' : 'ar';
 
 const TEXT = {
   en: { balance:'Balance:', sound:'Sound', motion:'Reduced Motion', admin:'Admin', signIn:'Sign in', logout:'Logout', min:'Min', max:'Max',
-    autoLabel:'Auto cash-out at', cashOut:'Cash Out', liveBets:'Live Bets', totalBets:'Total Bets', returned:'Returned', player:'Player', stake:'Stake', result:'Result',
+    autoLabel:'Auto cash-out at', cashOut:'Cash Out', stake:'Stake', result:'Result',
     footer:'محاكاة تعليمية بأرصدة افتراضية فقط. لا توجد أموال أو مدفوعات حقيقية.', createAccount:'Create account', username:'Username', password:'Password',
     pwHint:'At least 10 characters.', account:'Account', guest:'Guest', placeBet:'Place Bet', betPlaced:'Bet Placed ✓', autoOff:'off (e.g. 2.50)',
-    connecting:'CONNECTING', reconnecting:'RECONNECTING…', betting:'PLACE YOUR BETS', flying:'FLYING', crashed:'CRASHED', paused:'PAUSED', rebet:'Rebet', fairness:'Fair play', spectator:'Spectator', share:'Share round', yourProgress:'YOUR PROGRESS', learnPath:'Learn the rhythm', roundsPlayed:'Rounds played', successfulExits:'Successful exits', bestExit:'Best exit', roundHistory:'Round history', refresh:'Refresh', fairnessKicker:'TRANSPARENT BY DESIGN', fairnessTitle:'Fair play, clearly explained', fairnessCopy:'Every round is controlled by the server. The client only displays the current state and cannot choose or change the crash point.', proofRoundLabel:'Round', proofStateLabel:'State', proofServerLabel:'Server time', demoOnlyNote:'هذه محاكاة تعليمية بأرصدة افتراضية فقط. لا توجد مدفوعات أو سحوبات فعلية.',
+    connecting:'CONNECTING', reconnecting:'RECONNECTING…', betting:'PLACE YOUR BETS', flying:'FLYING', crashed:'CRASHED', paused:'PAUSED', rebet:'Rebet', fairness:'Fair play', spectator:'Spectator', share:'Share round', fairnessKicker:'TRANSPARENT BY DESIGN', fairnessTitle:'Fair play, clearly explained', fairnessCopy:'Every round is controlled by the server. The client only displays the current state and cannot choose or change the crash point.', proofRoundLabel:'Round', proofStateLabel:'State', proofServerLabel:'Server time', demoOnlyNote:'هذه محاكاة تعليمية بأرصدة افتراضية فقط. لا توجد مدفوعات أو سحوبات فعلية.',
     crashedAt:'The flight ended at {x}×', takeoff:'Take-off in {s}s', pausedNote:'An administrator paused the simulation.',
     signNote:'Sign in to join the next round. Demo credits have no monetary value.', openNote:'Betting is open. Place one demo bet for this round.',
     flyNote:'Cash out before the flight ends.', waitNote:'Waiting for the next round.', wonNote:'Exited at {x}× — {m} returned.', lostNote:'This flight ended before you exited.',
-    noBets:'No bets in this round yet.', playing:'In play', waiting:'Waiting', lost:'Lost', welcome:'Welcome to the demo simulation.', signedOut:'Signed out.', betToast:'Bet Placed !',
-    loading:'Loading account details…', since:'Member since', rounds:'Rounds', wins:'Successful exits', activity:'Demo credit activity', noActivity:'No activity yet', you:'(you)', won:'You won', net:'Your net result', previewStake:'Stake', previewReturn:'Possible return', round:'Round', ready:'Ready',
+    playing:'In play', waiting:'Waiting', lost:'Lost', welcome:'Welcome to the demo simulation.', signedOut:'Signed out.', betToast:'Bet Placed !',
+    loading:'Loading account details…', you:'(you)', won:'You won', net:'Your net result', previewStake:'Stake', previewReturn:'Possible return', round:'Round', ready:'Ready',
      quickAccount:'Create a new account', quickAccountHint:'Creates your account with a ready ID and password.', demoIntroTitle:'Start with a free demo', demoIntroCopy:'Watch the practice round, then create an instant demo account for your first bet.', accountReady:'Your account is ready', saveCredentials:'Save these login details now. The password will not be shown again.', loginIdLabel:'Login ID', playerIdLabel:'Player ID', passwordLabel:'Password', copyCredentials:'Copy login details', confirmAndPlay:'Register & play', credentialsCopied:'Login details copied.' },
   ar: { balance:'الرصيد:', sound:'الصوت', motion:'تقليل الحركة', admin:'الإدارة', signIn:'تسجيل الدخول', logout:'خروج', min:'أقل', max:'أقصى',
-    autoLabel:'سحب تلقائي عند', cashOut:'اسحب', liveBets:'الرهانات الحالية', totalBets:'إجمالي الرهانات', returned:'المسترد', player:'اللاعب', stake:'الرهان', result:'النتيجة',
-    footer:'اللعب بمال حقيقي ينطوي على خسارة، والخسارة لا تُرد. للبالغين 18+ فقط.', createAccount:'حساب جديد', username:'اسم المستخدم', password:'كلمة المرور',
+    autoLabel:'سحب تلقائي عند', cashOut:'اسحب', stake:'الرهان', result:'النتيجة',
+    footer:'محاكاة تعليمية بالنقاط الافتراضية فقط — لا توجد أموال أو مدفوعات حقيقية.', createAccount:'حساب جديد', username:'اسم المستخدم', password:'كلمة المرور',
     pwHint:'10 أحرف على الأقل.', account:'الحساب', guest:'زائر', placeBet:'راهن', betPlaced:'تم الرهان ✓', autoOff:'بدون (مثال 2.50)',
-    connecting:'جارٍ الاتصال', reconnecting:'جارٍ إعادة الاتصال…', betting:'ضع رهانك', flying:'الطائرة في الجو', crashed:'تحطمت', paused:'متوقفة', rebet:'راهن بنفس الرهان', fairness:'اللعب النزيه', spectator:'وضع المشاهدة', share:'مشاركة الجولة', yourProgress:'تقدمك', learnPath:'اتعلم الإيقاع', roundsPlayed:'الجولات التي لعبتها', successfulExits:'مرات السحب الناجح', bestExit:'أفضل سحب', roundHistory:'سجل الجولات', refresh:'تحديث', fairnessKicker:'شفافية من البداية', fairnessTitle:'اللعب النزيه بوضوح', fairnessCopy:'كل جولة يتحكم فيها الخادم. العميل يعرض الحالة فقط ولا يستطيع اختيار أو تغيير نقطة الانهيار.', proofRoundLabel:'الجولة', proofStateLabel:'الحالة', proofServerLabel:'وقت الخادم', demoOnlyNote:'هذه محاكاة تعليمية بنقاط تجريبية فقط، بدون إيداع أو سحب.',
+    connecting:'جارٍ الاتصال', reconnecting:'جارٍ إعادة الاتصال…', betting:'ضع رهانك', flying:'الطائرة في الجو', crashed:'تحطمت', paused:'متوقفة', rebet:'راهن بنفس الرهان', fairness:'اللعب النزيه', spectator:'وضع المشاهدة', share:'مشاركة الجولة', fairnessKicker:'شفافية من البداية', fairnessTitle:'اللعب النزيه بوضوح', fairnessCopy:'كل جولة يتحكم فيها الخادم. العميل يعرض الحالة فقط ولا يستطيع اختيار أو تغيير نقطة الانهيار.', proofRoundLabel:'الجولة', proofStateLabel:'الحالة', proofServerLabel:'وقت الخادم', demoOnlyNote:'هذه محاكاة تعليمية بنقاط تجريبية فقط، بدون إيداع أو سحب.',
     crashedAt:'انتهت الرحلة عند {x}×', takeoff:'الإقلاع بعد {s} ث', pausedNote:'المدير أوقف المحاكاة مؤقتًا.',
     signNote:'سجّل الدخول لتشارك في الجولة القادمة. النقاط ليس لها قيمة مالية.', openNote:'الرهان مفتوح. رهان تجريبي واحد في كل جولة.',
     flyNote:'اسحب قبل انتهاء الرحلة.', waitNote:'في انتظار الجولة القادمة.', wonNote:'سحبت عند {x}× — استرددت {m}.', lostNote:'انتهت الرحلة قبل أن تسحب.',
-    noBets:'لا توجد رهانات في هذه الجولة.', playing:'في اللعب', waiting:'منتظر', lost:'خسر', welcome:'أهلًا بك في المحاكاة.', signedOut:'تم تسجيل الخروج.', betToast:'Bet Placed !',
-    loading:'جارٍ تحميل الحساب…', since:'عضو منذ', rounds:'الجولات', wins:'مرات السحب الناجح', activity:'حركة النقاط', noActivity:'لا توجد حركة بعد', you:'(أنت)', won:'كسبت', net:'صافي مكسبك أو خسارتك', previewStake:'الرهان', previewReturn:'العائد المتوقع', round:'الجولة', ready:'جاهز',
+    playing:'في اللعب', waiting:'منتظر', lost:'خسر', welcome:'أهلًا بك في المحاكاة.', signedOut:'تم تسجيل الخروج.', betToast:'Bet Placed !',
+    loading:'جارٍ تحميل الحساب…', you:'(أنت)', won:'كسبت', net:'صافي مكسبك أو خسارتك', previewStake:'الرهان', previewReturn:'العائد المتوقع', round:'الجولة', ready:'جاهز',
      quickAccount:'إنشاء حساب جديد', quickAccountHint:'ينشئ حسابك برقم دخول وكلمة سر جاهزين.', demoIntroTitle:'ابدأ بجولة تجريبية مجانية', demoIntroCopy:'شاهد الجولة التجريبية ثم أنشئ حسابًا فوريًا لأول رهان لك.', accountReady:'حسابك جاهز', saveCredentials:'احفظ بيانات الدخول الآن؛ كلمة المرور لن تظهر مرة أخرى.', loginIdLabel:'معرّف الدخول', playerIdLabel:'رقم اللاعب', passwordLabel:'كلمة المرور', copyCredentials:'نسخ بيانات الدخول', confirmAndPlay:'تسجيل ودخول للعب', credentialsCopied:'تم نسخ بيانات الدخول.' }
 };
 const t = (key, vars={}) => String(TEXT[lang][key] ?? key).replace(/\{(\w)\}/g, (_,k) => vars[k]);
@@ -72,18 +72,6 @@ function openModal(name){$(`#${name}Modal`).classList.remove('hidden');}
 function closeModal(name){$(`#${name}Modal`).classList.add('hidden');}
 const myBet = () => (state.round?.bets||[]).find(b=>b.isMe);
 
-function renderHistory(){
-  const el=$('#roundHistory'); if(!el)return;
-  el.innerHTML=state.history.length?state.history.map(r=>`<button class="history-item" type="button" data-round="${escapeHtml(r.id||'')}"><span>#${escapeHtml(r.code||'—')}</span><b class="${Number(r.crashPoint||0)>=10?'high':Number(r.crashPoint||0)>=2?'mid':'low'}">${Number(r.crashPoint||0).toFixed(2)}×</b></button>`).join(''):`<div class="empty">${t('waitNote')}</div>`;
-}
-function renderInsights(){
-  const stats=state.summary?.stats||{}; const rounds=Number(stats.rounds||0), wins=Number(stats.wins||0);
-  const best=Number(store.get('crashlab.bestExit')||0);
-  $('#statRounds').textContent=rounds; $('#statWins').textContent=wins; $('#statBest').textContent=best?`${best.toFixed(2)}×`:'—';
-  const level=rounds>=50?'Veteran':rounds>=10?'Explorer':rounds>=1?'Rookie':'New'; $('#levelBadge').textContent=level;
-  const badges=$('#badges'); badges.innerHTML=[['First flight',rounds>=1],['Calm exit',wins>=1],['10 rounds',rounds>=10]].map(([name,on])=>`<span class="badge ${on?'unlocked':'locked'}">${on?'✦':'○'} ${name}</span>`).join('');
-}
-async function loadHistory(){} // history removed from the game screen
 function showFairness(){const r=state.round;$('#fairRound').textContent=r?.code||'—';$('#fairState').textContent=r?.state||'—';$('#fairServer').textContent=r?.serverTime?new Date(r.serverTime).toLocaleTimeString():'—';openModal('fairness');}
 async function shareCurrentRound(){const r=state.round;if(!r)return;const text=`Crash Lab · Round #${r.code}`;try{if(navigator.share)await navigator.share({title:'Crash Lab',text});else{await navigator.clipboard.writeText(text);toast(lang==='ar'?'تم نسخ الجولة للمشاركة':'Round copied to clipboard');}}catch(_){} }
 function renderUser(){
@@ -123,18 +111,6 @@ function renderPreview(){
   $('#previewReturn').textContent=auto>=1.01?money(stake*auto):'—';
 }
 
-function renderBets(){
-  const r=state.round, bets=r?.bets||[];
-  $('#liveCount').textContent=`(${bets.length})`;
-  $('#totalStaked').textContent=fmtCredits(bets.reduce((s,b)=>s+b.stake,0));
-  const returned=bets.reduce((s,b)=>s+(b.payout||0),0);
-  $('#totalReturned').textContent=(returned?'+':'')+fmtCredits(returned);$('#totalReturned').parentElement.classList.toggle('st-win',returned>0);
-  $('#manifest').innerHTML=bets.length?bets.map(b=>{
-    const [cls,label]=b.status==='CASHED_OUT'?['st-win',`${Number(b.cashoutMultiplier).toFixed(2)}×`]:b.status==='LOST'?['st-lost',t('lost')]:['st-play',t(r.state==='BETTING'?'waiting':'playing')];
-    const row=b.status==='CASHED_OUT'?' won':b.status==='LOST'?' out':'';
-    return `<div class="bet-row${row}${b.isMe?' me':''}"><span class="who" dir="ltr">${escapeHtml(b.displayId||'—')}${b.isMe?' '+t('you'):''}</span><span class="amt">${fmtCredits(b.stake)}</span><span class="${cls}">${label}</span></div>`;
-  }).join(''):`<div class="empty">${t('noBets')}</div>`;
-}
 
 // The plane breaks into blue pieces that stay until the next round.
 function shatter(x,y){
@@ -155,7 +131,7 @@ function drawStage(){
   let m=1;
   if(r?.state==='FLYING'){
     // Never run more than half a second ahead of the last server answer.
-    const now=Math.min(serverNow(),state.polledAt+900);
+    const now=Math.min(serverNow(),state.polledAt+1300);
     m=Math.max(r.multiplier,Math.min(MAX_MULTIPLIER,Math.exp(GROWTH_RATE*Math.max(0,now-r.bettingEndsAt)/1000)));
   } else if(r?.crashPoint) m=r.crashPoint;
   const mult=$('#multiplier');mult.textContent=`${m.toFixed(2)}x`;
@@ -193,7 +169,7 @@ function winPop(){} // no pop-up on cash-out; the note under the button shows th
 function frame(){drawStage();requestAnimationFrame(frame);}
 
 function renderRound(r){
-  if(!r){state.round=null;renderControls();renderBets();return;}
+  if(!r){state.round=null;renderControls();return;}
   // Ignore a slow, older response arriving after a newer one.
   if(state.round&&r.serverTime<state.round.serverTime)return;
   state.round=r;state.offset=r.serverTime-Date.now();state.polledAt=r.serverTime;
@@ -203,25 +179,21 @@ function renderRound(r){
   if(r.state==='BETTING')audio?.countdown(Math.max(0,(r.bettingEndsAt-r.serverTime)/1000));
   const mine=myBet();
   if(mine?.status==='LOST'&&state.lossRound!==r.id){state.lossRound=r.id;setTimeout(()=>audio?.action('lose'),750);}
-  renderControls();renderBets();
+  renderControls();
   if(mine?.status==='CASHED_OUT'&&state.winRound!==r.id){state.winRound=r.id;winPop(mine.payout,mine.cashoutMultiplier);}
   if(mine?.status==='LOST'||mine?.status==='CASHED_OUT')state.rebetReady=true;
   if(r.state==='BETTING'&&!mine&&state.rebetReady)renderControls();
   const key=`${r.id}:${r.state}:${mine?.status||''}`;
-  if(key!==state.roundKey){state.roundKey=key;refreshAccount();loadHistory();}
+  if(key!==state.roundKey){state.roundKey=key;}
 }
 
-async function refreshMe(){const data=await api('/api/auth/me');state.user=data.user;renderUser();renderControls();}
-async function refreshAccount(){
-  if(!state.user)return;
-  try{const data=await api('/api/account/summary');if(state.user){state.user.credits=data.user.credits;state.summary=data;renderUser();renderInsights();}}catch(_){}
-}
+async function refreshMe(){const data=await api('/api/auth/me');state.user=data.user;if(state.user?.mode==='real'){location.replace('/wallet.html');return;}renderUser();renderControls();}
 // Every request counts against the hosting quota: poll fast only while it matters.
 function pollDelay(){
   if(document.hidden)return 15000;
   if(state.offline)return 3000;
   const r=state.round;
-  if(r?.state==='FLYING')return 700;
+  if(r?.state==='FLYING')return 1000;
   if(r?.state==='BETTING')return Math.max(300,Math.min(1500,r.bettingEndsAt-serverNow()));
   return 1200;
 }
@@ -243,7 +215,7 @@ function setAuthMode(mode){
 async function submitAuth(e){
   e.preventDefault();$('#authSubmit').disabled=true;$('#authMessage').textContent='';
   try{const data=await api(`/api/auth/${state.authMode}`,{method:'POST',body:JSON.stringify({username:$('#username').value.trim(),password:$('#password').value})});
-    state.user=data.user;$('#password').value='';closeModal('auth');renderUser();renderControls();refreshAccount();audio?.action('click');toast(t('welcome'));}
+    state.user=data.user;$('#password').value='';closeModal('auth');renderUser();renderControls();window.Site?.afterAuth?.();audio?.action('click');toast(t('welcome'));}
   catch(err){$('#authMessage').textContent=err.message;}
   finally{$('#authSubmit').disabled=false;}
 }
@@ -289,7 +261,7 @@ async function confirmQuickAccount(){
     $('#quickLoginId').textContent='';
     closeModal('quickAccount');
     closeModal('auth');
-    renderUser();renderControls();refreshAccount();
+    renderUser();renderControls();window.Site?.afterAuth?.();
     audio?.action('click');toast(t('welcome'));
   }catch(error){
     $('#quickAccountMessage').textContent=error.message;
@@ -312,7 +284,7 @@ async function copyQuickCredentials(){
 async function placeBet(){
   if(!state.user&&state.round?.state==='BETTING'){quickCreateAccount();return;}
   if($('#betBtn').disabled)return;
-  if(window.Site&&Site.mode==='real'&&!Site.termsOk()){Site.goDeposit();return;}
+  if(window.Site&&Site.mode==='real'){Site.goDeposit();return;}
   state.betBusy=true;renderControls();
   try{const data=await api('/api/game/bet',{method:'POST',body:JSON.stringify({stake:Number($('#stake').value),autoCashout:$('#autoCashout').value})});
     state.user.credits=data.user.credits;state.rebetReady=false;store.set('crashlab.stake',$('#stake').value);store.set('crashlab.auto',$('#autoCashout').value);renderUser();renderRound(data.state);audio?.action('bet');toast(t('betToast'));}
@@ -323,18 +295,15 @@ async function cashout(){
   if($('#cashoutBtn').disabled)return;
   state.cashBusy=true;renderControls();
   try{const data=await api('/api/game/cashout',{method:'POST',body:'{}'});
-    const exit=Number(data.state?.bets?.find(b=>b.isMe)?.cashoutMultiplier||0);if(exit>Number(store.get('crashlab.bestExit')||0))store.set('crashlab.bestExit',String(exit));
-    state.user.credits=data.balance;renderUser();renderRound(data.state);renderInsights();audio?.action('cashout');}
+    state.user.credits=data.balance;renderUser();renderRound(data.state);audio?.action('cashout');}
   catch(e){toast(e.message,true);}
   finally{state.cashBusy=false;renderControls();}
 }
 async function showAccount(){
   if(!state.user){setAuthMode('login');openModal('auth');return;}
-  openModal('account');$('#accountDetails').textContent=t('loading');
-  try{const data=await api('/api/account/summary');state.summary=data;renderInsights();
-    const entries=data.ledger.map(x=>`<tr><td>${escapeHtml(x.reason.replaceAll('_',' '))}</td><td dir="ltr">${x.amount>0?'+':''}${money(x.amount)}</td></tr>`).join('');
-    $('#accountDetails').innerHTML=`<p><b>${escapeHtml(data.user.username)}</b> · ${t('since')} ${escapeHtml(data.user.created_at)}</p><p><b>${t('playerIdLabel')}:</b> <code dir="ltr">${escapeHtml(data.user.displayId||'—')}</code></p><p>${t('rounds')}: ${Number(data.stats.rounds||0)} &nbsp; ${t('wins')}: ${Number(data.stats.wins||0)}</p><p>${t('net')}: <b dir="ltr">${data.stats.net>0?'+':''}${money(data.stats.net||0)}</b></p><h3>${t('activity')}</h3><table>${entries||`<tr><td>${t('noActivity')}</td></tr>`}</table>`;
-  }catch(e){$('#accountDetails').textContent=e.message;}
+  openModal('account');
+  const mode = state.user.mode === 'real' ? 'المحفظة التجريبية (غير مفعّلة)' : 'المحاكاة الافتراضية';
+  $('#accountDetails').innerHTML = `<p><b>${escapeHtml(state.user.username)}</b></p><p><b>${t('playerIdLabel')}:</b> <code dir="ltr">${escapeHtml(state.user.displayId||'—')}</code></p><p>الوضع الحالي: <b>${mode}</b></p><p class="hint">لا يتم عرض سجل اللعب أو نتائج سابقة أو إحصائيات أداء في حساب اللاعب.</p><a class="act" href="/account.html">إعدادات الحساب</a>`;
 }
 
 function setLanguage(next){
@@ -346,7 +315,7 @@ function setLanguage(next){
   $('#quickAccountBtn').textContent=t('quickAccount');
   $('#langToggle').setAttribute('aria-label',lang==='ar'?'Switch language to English':'تغيير اللغة إلى العربية');
   $('#autoCashout').placeholder=t('autoOff');
-  setAuthMode(state.authMode);renderUser();renderControls();renderBets();renderHistory();renderInsights();
+  setAuthMode(state.authMode);renderUser();renderControls();
 }
 async function loadClientConfig(){
   const cfg=await api('/api/config');
@@ -373,7 +342,7 @@ function setStake(action){
 
 $('#userBtn').addEventListener('click',showAccount);
 $('#authOpen').addEventListener('click',()=>{setAuthMode('login');openModal('auth');});
-$('#logoutBtn').addEventListener('click',async()=>{try{await api('/api/auth/logout',{method:'POST',body:'{}'});state.user=null;renderUser();renderControls();toast(t('signedOut'));}catch(e){toast(e.message,true);}});
+$('#logoutBtn').addEventListener('click',async()=>{try{await api('/api/auth/logout',{method:'POST',body:'{}'});location.href='/';}catch(e){toast(e.message,true);}});
 $('#authForm').addEventListener('submit',submitAuth);
 $('#quickAccountBtn').addEventListener('click',quickCreateAccount);
 $('#quickAccountConfirm').addEventListener('click',confirmQuickAccount);
@@ -394,7 +363,7 @@ $('#motionToggle').addEventListener('click',()=>{const on=!document.documentElem
 $('#langToggle').addEventListener('click',()=>setLanguage(lang==='ar'?'en':'ar'));
 $('#fairnessBtn').addEventListener('click',showFairness);
 $('#shareRound').addEventListener('click',shareCurrentRound);
-$('#refreshHistory').addEventListener('click',loadHistory);
+
 $('#spectatorBtn').addEventListener('click',()=>{state.spectator=!state.spectator;document.documentElement.classList.toggle('spectator-mode',state.spectator);$('#spectatorBtn').setAttribute('aria-pressed',String(state.spectator));});
 document.addEventListener('pointerdown',()=>audio?.unlock(),{once:true});
 document.addEventListener('keydown',e=>{
@@ -413,6 +382,6 @@ if(store.get('crashlab.auto'))$('#autoCashout').value=store.get('crashlab.auto')
 updateAudioButton();setLanguage(lang);
 async function bootstrap(){
   try{await loadClientConfig();}catch(error){console.warn('Using safe local game settings:',error.message);renderGuides();}
-  refreshMe().catch(()=>{});loadHistory();poll();frame();
+  refreshMe().catch(()=>{});poll();frame();
 }
 bootstrap();

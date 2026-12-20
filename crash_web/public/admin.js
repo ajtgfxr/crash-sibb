@@ -79,7 +79,7 @@ function setLanguage(next, refreshData = true) {
   if (currentPlayer && !$('#userModal').classList.contains('hidden')) {
     openPlayerDetails(currentPlayer.id, currentPlayer.name).catch(() => {});
   }
-  if (refreshData) Promise.all([loadOverview(), loadUsers(), loadAudit()]).catch(() => {});
+  if (refreshData) Promise.all([loadOverview(), loadUsers(), loadAudit(), loadSystemHealth()]).catch(() => {});
 }
 
 async function api(url, options = {}) {
@@ -125,6 +125,22 @@ async function loadOverview() {
   $('#gameControlButton').classList.toggle('control-resume', pausedByAdmin);
 }
 
+async function loadSystemHealth() {
+  const data = await api('/api/admin/system-health');
+  const ok = value => value === 'ok' ? 'سليم' : value === 'degraded' ? 'متأثر' : 'خطأ';
+  const status = (id, value) => { const el = $(id); el.textContent = value; el.classList.toggle('health-ok', value === 'سليم'); el.classList.toggle('health-bad', value !== 'سليم'); };
+  status('#healthDb', ok(data.database.status));
+  $('#healthDbLatency').textContent = `زمن الاستجابة: ${data.database.latencyMs == null ? '—' : data.database.latencyMs + ' ms'}`;
+  status('#healthCoordinator', ok(data.coordinator.status));
+  $('#healthSessions').textContent = fmt(data.activity.activeSessions);
+  $('#healthBets').textContent = fmt(data.activity.activeBets);
+  $('#healthRequests').textContent = fmt(data.activity.requestsLast10Min);
+  $('#healthGame').textContent = statusText(data.game.state);
+  $('#healthUpdated').textContent = `آخر تحديث: ${new Date(data.generatedAt).toLocaleTimeString('ar-EG')}`;
+  $('#healthSummary').textContent = data.database.status === 'ok' && data.coordinator.status === 'ok'
+    ? 'كل الخدمات الأساسية تستجيب بشكل طبيعي.' : 'يوجد مكوّن يحتاج إلى مراجعة. راجع حالة قاعدة البيانات ومنسّق الجولات.';
+}
+
 async function loadUsers() {
   const query = encodeURIComponent($('#userSearch').value.trim());
   const data = await api('/api/admin/users?q=' + query);
@@ -143,7 +159,7 @@ async function loadUsers() {
 }
 
 function auditLabel(action) {
-  const labels = lang === 'ar' ? {CREDIT_ADJUSTMENT:'تعديل رصيد تجريبي',REAL_WALLET_ADJUST:'تعديل رصيد (مال حقيقي)',PLAYER_ACTIVATED:'تشغيل حساب لاعب',PLAYER_SUSPENDED:'إيقاف حساب لاعب'}
+  const labels = lang === 'ar' ? {CREDIT_ADJUSTMENT:'تعديل رصيد تجريبي',REAL_WALLET_ADJUST:'محفظة قديمة (غير مفعّلة)',PLAYER_ACTIVATED:'تشغيل حساب لاعب',PLAYER_SUSPENDED:'إيقاف حساب لاعب'}
     : {CREDIT_ADJUSTMENT:'Credit adjustment',PLAYER_ACTIVATED:'Player activated',PLAYER_SUSPENDED:'Player suspended'};
   return labels[action] || action;
 }
@@ -293,7 +309,7 @@ $('#exportReport').addEventListener('click', () => {
 $('#userSearch').addEventListener('input', () => { clearTimeout(window.searchTimer); window.searchTimer = setTimeout(() => loadUsers().catch(fail), 260); });
 $('#refreshAdmin').addEventListener('click', async () => {
   const button = $('#refreshAdmin'); button.disabled = true; clearFail();
-  try { await Promise.all([loadOverview(), loadUsers(), loadAudit()]); toast(t('refreshed')); }
+  try { await Promise.all([loadOverview(), loadUsers(), loadAudit(), loadSystemHealth()]); toast(t('refreshed')); }
   catch (error) { fail(error); }
   finally { button.disabled = false; }
 });
@@ -304,6 +320,7 @@ $('#adminLogout').addEventListener('click', async () => {
   try { await api('/api/auth/logout', {method:'POST', body:'{}'}); location.href = '/'; }
   catch (error) { toast(error.message); button.disabled = false; }
 });
+$('#refreshHealth')?.addEventListener('click', () => loadSystemHealth().catch(fail));
 $('#gameControlButton').addEventListener('click', async () => {
   const button = $('#gameControlButton'); button.disabled = true;
   try {
@@ -320,7 +337,7 @@ $('#gameControlButton').addEventListener('click', async () => {
   try {
     const me = await api('/api/auth/me');
     if (!me.user || me.user.role !== 'admin') { location.href = '/'; return; }
-    await Promise.all([loadOverview(), loadUsers(), loadAudit(), loadReport()]);
+    await Promise.all([loadOverview(), loadUsers(), loadAudit(), loadReport(), loadSystemHealth()]);
   } catch (error) { fail(error); }
 })();
 

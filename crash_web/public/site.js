@@ -25,7 +25,7 @@
   window.Site = Site;
 
   const TABS = [['home', '/', 'الرئيسية', '🏠'], ['crash', '/crash.html', 'الطيارة', '✈️'], ['apple', '/apple.html', 'تفاحة الحظ', '🍎'],
-    ['promo', '/promo.html', 'العروض', '🎁'], ['wallet', '/wallet.html', 'المحفظة', '💳'], ['help', '/help.html', 'المساعدة', '❓'], ['account', '/account.html', 'حسابي', '👤']];
+    ['promo', '/promo.html', 'المختبر', '🧪'], ['wallet', '/wallet.html', 'المحفظة التجريبية', '💳'], ['help', '/help.html', 'المساعدة', '❓'], ['account', '/account.html', 'حسابي', '👤']];
   const BAR = ['home', 'crash', 'apple', 'wallet', 'account'];
 
   function renderNav() {
@@ -37,16 +37,17 @@
         <a class="sx-logo" href="/">Crash<i>Lab</i></a>
         <nav class="sx-tabs">${TABS.map(t => `<a class="sx-tab${t[0] === page ? ' on' : ''}" href="${t[1]}">${t[3]} ${t[2]}</a>`).join('')}</nav>
         <div class="sx-side">
-          ${u ? `<button class="sx-badge ${real ? 'real' : 'demo'}" id="sxMode" type="button">${real ? 'العب واكسب مال حقيقي' : 'تجريبي'} ⇄</button>` : ''}
+          ${u ? `<button class="sx-badge ${real ? 'real' : 'demo'}" id="sxMode" type="button">${real ? 'حقيقي · معاينة فقط' : 'افتراضي'} ⇄</button>` : ''}
           <a class="sx-btn gold" href="/wallet.html" id="sxDeposit">المحفظة</a>
           ${u ? `<span class="sx-user">${esc(u.username)}</span><button class="sx-btn" id="sxLogout" type="button">خروج</button>`
               : `<button class="sx-btn go" id="sxLogin" type="button">تسجيل الدخول</button>`}
         </div></div>
-        ${u && real ? `<div class="sx-realbar" dir="rtl">وضع العب واكسب مال حقيقي — رصيدك: <b id="sxRealBal">${Site.realBalance == null ? '…' : Number(Site.realBalance).toFixed(2)}</b> <a href="/wallet.html">المحفظة</a>${Site.termsOk() ? '' : ' · <b>لازم توافق على الشروط قبل اللعب</b>'}</div>` : ''}
+        ${u && real ? `<div class="sx-realbar" dir="rtl">وضع المحفظة التجريبي غير مفعّل للعب أو للمعاملات. <a href="/crash.html" id="sxBackDemo">العودة للمحاكاة الافتراضية</a></div>` : ''}
       </header>
       <nav class="sx-bar" dir="rtl">${TABS.filter(t => BAR.includes(t[0])).map(t => `<a class="${t[0] === page ? 'on' : ''}" href="${t[1]}"><b>${t[3]}</b>${t[2]}</a>`).join('')}</nav>`;
     host.querySelector('#sxLogin')?.addEventListener('click', () => Site.openAuth());
     host.querySelector('#sxMode')?.addEventListener('click', () => askMode(true));
+    host.querySelector('#sxBackDemo')?.addEventListener('click', async (event) => { event.preventDefault(); try { await Site.setMode('demo'); location.href = '/crash.html'; } catch (e) { toast(e.message); } });
     host.querySelector('#sxLogout')?.addEventListener('click', async () => {
       try { await api('/api/auth/logout', { method: 'POST' }); } catch (_) {}
       try { sessionStorage.removeItem('crashlab.modeAsked'); } catch (_) {}
@@ -60,14 +61,19 @@
     document.body.append(m); return m;
   }
 
-  // ---- mode question (asked right after sign-in, never at account creation) ----
+  // ---- mode choice shown immediately after the first authenticated session ----
   function askMode(force) {
     if (document.querySelector('.sx-modal.mode')) return;
-    const m = modal(`<h2 class="sx-h2">تحب تلعب إزاي؟</h2><p class="sx-muted" style="margin:0">تقدر تغيّر اختيارك في أي وقت من الشريط العلوي.</p>
-      <div class="sx-choice"><button id="mDemo" type="button"><b>🎮 لعب تجريبي</b><span class="sx-muted">رصيد افتراضي مجاني، رصيد تدريب مستقل لكل لعبة، مع فرص أكثر تساهلًا للتعلم.</span></button>
-      <button id="mReal" type="button" class="real"><b>💼 العب واكسب مال حقيقي</b><span class="sx-muted">رصيد واحد بمال حقيقي مشترك بين اللعبتين. الخسارة غير مستردة، وهتراجع الشروط قبل ما تبدأ. للبالغين 18+ فقط.</span></button></div>`);
+    const m = modal(`<h2 class="sx-h2">اختار طريقة التجربة</h2><p class="sx-muted" style="margin:0">اختيارك بيتحفظ في حسابك، وتقدر تغيّره من هنا في أي وقت.</p>
+      <div class="sx-choice"><button id="mDemo" type="button"><b>🎮 محاكاة افتراضية</b><span class="sx-muted">اللعب بالنقاط الافتراضية فقط. تقدر تدخل الطيارة وتفاحة الحظ.</span></button>
+      <button id="mReal" type="button" class="real"><b>💼 حقيقي — واجهة تجريبية فقط</b><span class="sx-muted">للتجربة البصرية فقط. سيتم فتح صفحة المحفظة الفارغة؛ لا توجد أموال حقيقية أو إيداع أو سحب أو لعب بهذا الوضع.</span></button></div>`);
     m.classList.add('mode');
-    const done = async (mode) => { try { await Site.setMode(mode); } catch (e) { toast(e.message); return; } m.remove(); renderNav(); if (mode === 'real') location.href = '/wallet.html'; else if (force) location.reload(); };
+    const done = async (mode) => {
+      try { await Site.setMode(mode); } catch (e) { toast(e.message); return; }
+      m.remove(); renderNav();
+      if (mode === 'real') location.href = '/wallet.html';
+      else location.href = page === 'wallet' ? '/crash.html' : location.pathname;
+    };
     m.querySelector('.bk').addEventListener('click', () => { if (!force) return; m.remove(); });
     m.querySelector('#mDemo').addEventListener('click', () => done('demo'));
     m.querySelector('#mReal').addEventListener('click', () => done('real'));
@@ -107,40 +113,36 @@
       } catch (e) { $('#sxMsg').textContent = e.message; }
     });
   };
-  Site.setMode = async (mode) => { await api('/api/account/mode', { method: 'POST', body: { mode } }); store.set('crashlab.mode', mode); store.sset('crashlab.modeAsked', '1'); };
-  Site.refreshReal = async () => { try { const d = await api('/api/wallet/summary'); Site.realBalance = d.real; const el = document.getElementById('sxRealBal'); if (el) el.textContent = Number(d.real).toFixed(2); return d; } catch (_) { return null; } };
+  Site.setMode = async (mode) => {
+    if (!['demo', 'real'].includes(mode)) throw new Error('وضع الاختيار غير صحيح');
+    await api('/api/account/mode', { method: 'POST', body: { mode } });
+    store.set('crashlab.mode', mode);
+    if (Site.user?.displayId) store.set(`crashlab.modeAsked.${Site.user.displayId}`, '1');
+    else store.sset('crashlab.modeAsked', '1');
+  };
   Site.requireLogin = () => { if (Site.user) return true; Site.openAuth(); return false; };
   Site.goDeposit = () => { location.href = '/wallet.html'; };
-  // Real-money terms: must be accepted (stored locally AND checked again by the server before any real transaction).
-  Site.termsOk = () => store.get('crashlab.termsV1') === '1';
+  Site.nudge = () => {};
+  Site.afterAuth = async () => { await loadUser(); };
 
-  // ---- gentle, dismissible invitation to try real play (demo mode only) ----
-  Site.nudge = () => {
-    if (Site.mode !== 'demo' || !Site.user) return;
-    const last = Number(store.sget('crashlab.nudgeAt') || 0);
-    if (Date.now() - last < 4 * 60 * 1000 || document.querySelector('.sx-nudge')) return;
-    store.sset('crashlab.nudgeAt', String(Date.now()));
-    const n = document.createElement('div'); n.className = 'sx-nudge'; n.dir = 'rtl';
-    n.innerHTML = `<span>عجبتك اللعبة؟ تحب تجرب العب واكسب مال حقيقي؟</span><a class="sx-btn gold" href="/wallet.html">العب واكسب مال حقيقي</a><button class="sx-btn" type="button">لاحقاً</button>`;
-    n.querySelector('button').addEventListener('click', () => n.remove()); document.body.append(n);
-    setTimeout(() => n.remove(), 15000);
-  };
 
   async function loadUser() {
     try { Site.user = (await api('/api/auth/me')).user; } catch (_) { Site.user = null; }
     if (Site.user?.mode) store.set('crashlab.mode', Site.user.mode);
     renderNav();
-    if (Site.user && Site.mode === 'real') Site.refreshReal();
-    if (Site.user && !store.sget('crashlab.modeAsked')) askMode(false);
+    if (Site.user && Site.mode === 'real' && (page === 'crash' || page === 'apple')) { location.replace('/wallet.html'); return Site.user; }
+    const modeWasChosen = Site.user?.displayId
+      ? store.get(`crashlab.modeAsked.${Site.user.displayId}`) === '1'
+      : store.sget('crashlab.modeAsked') === '1';
+    if (Site.user && !modeWasChosen) askMode(false);
     return Site.user;
   }
   Site.ready = loadUser();
+  if ('serviceWorker' in navigator && location.protocol === 'https:') { window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}), { once: true }); }
 
   if (isCrash) {
     // The crash screen keeps its own sign-in form; re-check once it reports a sign-in/out.
     const authBtn = document.getElementById('authOpen');
     if (authBtn) new MutationObserver(() => loadUser()).observe(authBtn, { attributes: true, attributeFilter: ['class'] });
-    const rounds = document.getElementById('statRounds');
-    if (rounds) { let n = 0; new MutationObserver(() => { n++; if (n % 3 === 0) Site.nudge(); }).observe(rounds, { childList: true, characterData: true, subtree: true }); }
   }
 })();
