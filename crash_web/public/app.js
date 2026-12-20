@@ -25,7 +25,7 @@ const TEXT = {
      quickAccount:'Create a new account', quickAccountHint:'Creates your account with a ready ID and password.', demoIntroTitle:'Start with a free demo', demoIntroCopy:'Watch the practice round, then create an instant demo account for your first bet.', accountReady:'Your account is ready', saveCredentials:'Save these login details now. The password will not be shown again.', loginIdLabel:'Login ID', playerIdLabel:'Player ID', passwordLabel:'Password', copyCredentials:'Copy login details', confirmAndPlay:'Register & play', credentialsCopied:'Login details copied.' },
   ar: { balance:'الرصيد:', sound:'الصوت', motion:'تقليل الحركة', admin:'الإدارة', signIn:'تسجيل الدخول', logout:'خروج', min:'أقل', max:'أقصى',
     autoLabel:'سحب تلقائي عند', cashOut:'اسحب', liveBets:'الرهانات الحالية', totalBets:'إجمالي الرهانات', returned:'المسترد', player:'اللاعب', stake:'الرهان', result:'النتيجة',
-    footer:'محاكاة تعليمية بنقاط تجريبية فقط. لا توجد أموال حقيقية أو إيداع أو سحب.', createAccount:'حساب جديد', username:'اسم المستخدم', password:'كلمة المرور',
+    footer:'اللعب بمال حقيقي ينطوي على خسارة، والخسارة لا تُرد. للبالغين 18+ فقط.', createAccount:'حساب جديد', username:'اسم المستخدم', password:'كلمة المرور',
     pwHint:'10 أحرف على الأقل.', account:'الحساب', guest:'زائر', placeBet:'راهن', betPlaced:'تم الرهان ✓', autoOff:'بدون (مثال 2.50)',
     connecting:'جارٍ الاتصال', reconnecting:'جارٍ إعادة الاتصال…', betting:'ضع رهانك', flying:'الطائرة في الجو', crashed:'تحطمت', paused:'متوقفة', rebet:'راهن بنفس الرهان', fairness:'اللعب النزيه', spectator:'وضع المشاهدة', share:'مشاركة الجولة', yourProgress:'تقدمك', learnPath:'اتعلم الإيقاع', roundsPlayed:'الجولات التي لعبتها', successfulExits:'مرات السحب الناجح', bestExit:'أفضل سحب', roundHistory:'سجل الجولات', refresh:'تحديث', fairnessKicker:'شفافية من البداية', fairnessTitle:'اللعب النزيه بوضوح', fairnessCopy:'كل جولة يتحكم فيها الخادم. العميل يعرض الحالة فقط ولا يستطيع اختيار أو تغيير نقطة الانهيار.', proofRoundLabel:'الجولة', proofStateLabel:'الحالة', proofServerLabel:'وقت الخادم', demoOnlyNote:'هذه محاكاة تعليمية بنقاط تجريبية فقط، بدون إيداع أو سحب.',
     crashedAt:'انتهت الرحلة عند {x}×', takeoff:'الإقلاع بعد {s} ث', pausedNote:'المدير أوقف المحاكاة مؤقتًا.',
@@ -312,6 +312,7 @@ async function copyQuickCredentials(){
 async function placeBet(){
   if(!state.user&&state.round?.state==='BETTING'){quickCreateAccount();return;}
   if($('#betBtn').disabled)return;
+  if(window.Site&&Site.mode==='real'&&!Site.termsOk()){Site.goDeposit();return;}
   state.betBusy=true;renderControls();
   try{const data=await api('/api/game/bet',{method:'POST',body:JSON.stringify({stake:Number($('#stake').value),autoCashout:$('#autoCashout').value})});
     state.user.credits=data.user.credits;state.rebetReady=false;store.set('crashlab.stake',$('#stake').value);store.set('crashlab.auto',$('#autoCashout').value);renderUser();renderRound(data.state);audio?.action('bet');toast(t('betToast'));}

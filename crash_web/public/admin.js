@@ -6,7 +6,7 @@ const store = {
   get(key) { try { return localStorage.getItem(key); } catch { return null; } },
   set(key, value) { try { localStorage.setItem(key, value); } catch {} }
 };
-let lang = store.get('crashlab.lang') === 'ar' ? 'ar' : 'en';
+let lang = 'ar';
 let pausedByAdmin = false;
 let latestReport = null;
 let currentPlayer = null;
@@ -38,20 +38,20 @@ const TEXT = {
     controlRoom:'لوحة التحكم',backToGame:'العودة إلى اللعبة',signOut:'تسجيل الخروج',systemOps:'إدارة النظام',control:'غرفة',room:'التحكم.',
     adminIntro:'إدارة حسابات اللاعبين والنقاط التجريبية. جميع التعديلات تُسجّل في سجل المراجعة.',virtualOnly:'نقاط افتراضية فقط',
     registeredPlayers:'إجمالي اللاعبين',roundsGenerated:'الجولات المنفذة',sinceLaunch:'منذ تشغيل المحاكاة',creditsCirculation:'النقاط التجريبية المتداولة',fictionalPoints:'نقاط افتراضية فقط',virtualReserve:'الخزنة الافتراضية',programProfit:'صافي نتيجة البرنامج',programProfitHelp:'من الجولات المنتهية فقط · دون تعديلات الإدارة',checkingIntegrity:'جارٍ فحص سلامة السجل…',
-    roundControl:'التحكم في الجولات',simulationStatus:'حالة المحاكاة:',finishBeforePause:'ستنتهي الجولة الحالية قبل إيقاف المحاكاة.',stopAfterRound:'إيقاف بعد الجولة',resumeSimulator:'استئناف المحاكاة',
-    playerDirectory:'إدارة اللاعبين',playerAccounts:'حسابات اللاعبين',userDirectoryHelp:'ابحث عن لاعب، أو عدّل رصيده، أو أوقف حسابه.',searchUser:'ابحث باسم المستخدم…',player:'اللاعب',demoCredits:'النقاط التجريبية',status:'الحالة',joined:'تاريخ الانضمام',actions:'الإجراءات',
+    roundControl:'التحكم في الجولات',simulationStatus:'حالة المحاكاة:',finishBeforePause:'ستنتهي الجولة الحالية قبل إيقاف المحاكاة.',stopAfterRound:'إيقاف اللعبة بعد الجولة الحالية',resumeSimulator:'تشغيل اللعبة من جديد',
+    playerDirectory:'إدارة اللاعبين',playerAccounts:'حسابات اللاعبين',userDirectoryHelp:'ابحث عن لاعب، أو عدّل رصيده، أو أوقف حسابه.',searchUser:'ابحث باسم اللاعب…',player:'اللاعب',demoCredits:'النقاط التجريبية',status:'الحالة',joined:'تاريخ الانضمام',actions:'الإجراءات',
     loadingAccounts:'جارٍ تحميل الحسابات…',operations:'التشغيل',atGlance:'ملخص سريع',gameStateLabel:'حالة اللعبة',activePlayers:'اللاعبون النشطون',availableReserve:'الخزنة المتاحة',pauseExplanation:'يتم الإيقاف بأمان بعد انتهاء الجولة الحالية وعرض نتيجتها.',
     accountability:'المراجعة والمتابعة',auditTrail:'سجل عمليات الإدارة',auditHelp:'سجل لتغييرات الحسابات والأرصدة وإعدادات المحاكاة.',time:'الوقت',administrator:'المسؤول',action:'العملية',target:'الحساب المستهدف',details:'التفاصيل',loadingAudit:'جارٍ تحميل سجل الإدارة…',
     reporting:'التقارير',operationsReport:'تقرير التشغيل',reportHelp:'الجولات والرهانات والمدفوعات وأداء اللاعبين والإجماليات اليومية.',fromDate:'من',toDate:'إلى',runReport:'إنشاء التقرير',exportCsv:'تصدير CSV',rounds:'الجولات',bets:'الرهانات',staked:'إجمالي الرهانات',paidOut:'إجمالي المدفوع',averageCrash:'متوسط المضاعف',highestCrash:'أعلى مضاعف',topPlayers:'أفضل اللاعبين',net:'الصافي',dailyTotals:'الإجماليات اليومية',day:'اليوم',runReportToLoad:'أنشئ التقرير لعرض البيانات.',
-    creditAdjustment:'تعديل النقاط التجريبية',adjustBalance:'تعديل رصيد اللاعب',creditModalHelp:'هذا التعديل يخص نقاطًا افتراضية فقط. أدخل قيمة موجبة أو سالبة واكتب سبب التعديل.',amount:'القيمة (+ / −)',reason:'سبب التعديل',saveAdjustment:'حفظ التعديل',playerDetails:'بيانات اللاعب',loading:'جارٍ التحميل…',
-    active:'نشط',suspended:'موقوف',detailsButton:'التفاصيل',creditsButton:'الرصيد',suspend:'إيقاف',activate:'تفعيل',noPlayers:'لا يوجد لاعبون مطابقون.',noAudit:'لا توجد عمليات إدارية مسجلة.',
-    loadingUser:'جارٍ تحميل بيانات اللاعب…',playerState:'حالة الحساب',playerBalance:'الرصيد',playerBets:'عدد الرهانات',playerWins:'عمليات السحب الناجحة',playerStaked:'إجمالي المراهنات',playerNet:'صافي النتيجة',creditActivity:'حركة النقاط',noActivity:'لا توجد حركة مسجلة',
-    liquid:'متاح',committed:'محجوز',integrityMismatch:'يوجد اختلاف — راجع سجل الخزنة الافتراضية',
-    paused:'متوقفة',betting:'استقبال الرهانات',flying:'الجولة جارية',crashed:'انتهت الجولة',stopped:'متوقفة',
-    newRoundsPaused:'الجولات الجديدة متوقفة. استأنف التشغيل لبدء الجولة التالية.',currentFlightPause:'ستنتهي الجولة الحالية وتُعرض نتيجتها قبل إيقاف المحاكاة.',
-    refreshed:'تم تحديث لوحة التحكم',playerStatusUpdated:'تم تحديث حالة اللاعب',creditsAdjusted:'تم تعديل النقاط وتسجيل العملية',pauseQueued:'ستتوقف المحاكاة بعد انتهاء الجولة الحالية.',simulatorResumed:'تم استئناف المحاكاة.',runReportFirst:'أنشئ التقرير أولًا.',
-    noPlayerActivity:'لا توجد حركة للاعبين في هذه الفترة.',noDailyActivity:'لا توجد بيانات يومية في هذه الفترة.',requestFailed:'فشل الطلب',
-    errors:{'Please sign in':'سجّل الدخول أولًا.','Admin access required':'هذه الصفحة مخصصة للمسؤول.','Player not found':'لم يتم العثور على اللاعب.','Adjustment would make balance negative':'التعديل سيؤدي إلى رصيد سالب.','Invalid request':'الطلب غير صالح.','Invalid pause request':'طلب الإيقاف غير صالح.','The uncommitted virtual reserve does not have enough demo credits':'الخزنة المتاحة لا تكفي لتنفيذ هذا التعديل.'}
+    creditAdjustment:'تعديل النقاط التجريبية',adjustBalance:'تعديل الرصيد التجريبي',creditModalHelp:'هذا التعديل يخص نقاطًا افتراضية فقط. أدخل قيمة موجبة أو سالبة واكتب سبب التعديل.',amount:'القيمة (+ / −)',reason:'سبب التعديل',saveAdjustment:'حفظ التعديل',playerDetails:'بيانات اللاعب',loading:'جارٍ التحميل…',
+    active:'شغّال',suspended:'موقوف',detailsButton:'عرض البيانات',creditsButton:'تعديل الرصيد',suspend:'إيقاف الحساب',activate:'تشغيل الحساب',noPlayers:'لا يوجد لاعب بهذا الاسم.',noAudit:'لم تتم أي عملية بعد.',
+    loadingUser:'جارٍ تحميل بيانات اللاعب…',playerState:'حالة الحساب',playerBalance:'الرصيد',playerBets:'عدد الرهانات',playerWins:'مرات الربح',playerStaked:'مجموع رهاناته',playerNet:'صافي ربحه أو خسارته',creditActivity:'آخر حركات الرصيد',noActivity:'لا توجد حركات بعد',
+    liquid:'متاح',committed:'محجوز للاعبين',integrityMismatch:'تنبيه: الأرقام غير متطابقة، راجع سجل الخزنة',
+    paused:'متوقفة',betting:'تستقبل الرهانات',flying:'الطيارة تطير الآن',crashed:'الجولة انتهت',stopped:'متوقفة',
+    newRoundsPaused:'اللعبة متوقفة الآن. اضغط الزر لتشغيلها من جديد.',currentFlightPause:'اللعبة تعمل الآن. إذا أوقفتها فستنتهي الجولة الحالية أولًا ثم تتوقف.',
+    refreshed:'تم تحديث الأرقام',playerStatusUpdated:'تم تغيير حالة الحساب',creditsAdjusted:'تم تعديل الرصيد وتسجيل العملية',pauseQueued:'ستتوقف اللعبة بعد انتهاء الجولة الحالية.',simulatorResumed:'تم تشغيل اللعبة.',runReportFirst:'اضغط «إنشاء التقرير» أولًا.',
+    noPlayerActivity:'لا يوجد نشاط في هذه الفترة.',noDailyActivity:'لا توجد بيانات في هذه الفترة.',requestFailed:'حدث خطأ، حاول مرة أخرى',
+    errors:{'Please sign in':'سجّل الدخول أولًا.','Admin access required':'هذه الصفحة للمسؤول فقط.','Player not found':'لم يتم العثور على اللاعب.','Adjustment would make balance negative':'لا يمكن الخصم: المبلغ أكبر من رصيد اللاعب.','Invalid request':'الطلب غير صالح.','Invalid pause request':'طلب الإيقاف غير صالح.','The uncommitted virtual reserve does not have enough demo credits':'الخزنة المتاحة لا تكفي لتنفيذ هذا التعديل.'}
   }
 };
 const t = key => TEXT[lang][key] ?? key;
@@ -65,7 +65,6 @@ function setLanguage(next, refreshData = true) {
   document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
   document.documentElement.dataset.lang = lang;
   document.querySelectorAll('[data-i]').forEach(element => { element.textContent = t(element.dataset.i); });
-  $('#adminLangToggle').textContent = lang === 'ar' ? 'English' : 'العربية';
   $('#userSearch').placeholder = t('searchUser');
   $('#reportFrom').setAttribute('aria-label', t('fromDate'));
   $('#reportTo').setAttribute('aria-label', t('toDate'));
@@ -104,7 +103,7 @@ function clearFail() { $('#adminError').classList.add('hidden'); }
 async function loadOverview() {
   const data = await api('/api/admin/overview');
   $('#usersTotal').textContent = fmt(data.users.total);
-  $('#usersActive').textContent = `${fmt(data.users.active || 0)} ${lang === 'ar' ? 'نشط' : 'active'}`;
+  $('#usersActive').textContent = `منهم ${fmt(data.users.active || 0)} حساب شغّال`;
   $('#roundsTotal').textContent = fmt(data.rounds.total);
   $('#creditsTotal').textContent = money(data.credits.total);
   $('#reserveTotal').textContent = money(data.reserve);
@@ -144,7 +143,7 @@ async function loadUsers() {
 }
 
 function auditLabel(action) {
-  const labels = lang === 'ar' ? {CREDIT_ADJUSTMENT:'تعديل رصيد',PLAYER_ACTIVATED:'تفعيل لاعب',PLAYER_SUSPENDED:'إيقاف لاعب'}
+  const labels = lang === 'ar' ? {CREDIT_ADJUSTMENT:'تعديل رصيد تجريبي',REAL_WALLET_ADJUST:'تعديل رصيد (مال حقيقي)',PLAYER_ACTIVATED:'تشغيل حساب لاعب',PLAYER_SUSPENDED:'إيقاف حساب لاعب'}
     : {CREDIT_ADJUSTMENT:'Credit adjustment',PLAYER_ACTIVATED:'Player activated',PLAYER_SUSPENDED:'Player suspended'};
   return labels[action] || action;
 }
@@ -164,7 +163,8 @@ async function openPlayerDetails(id, name) {
   try {
     const data = await api(`/api/admin/users/${id}`);
     const user = data.user;
-    const ledger = data.ledger.map(item => `<tr><td>${esc(item.reason.replaceAll('_',' '))}</td><td dir="ltr" class="ledger-amount">${item.amount >= 0 ? '+' : ''}${money(item.amount)} CR</td><td dir="ltr">${esc(item.created_at)}</td></tr>`).join('');
+    const reasonAr = r => ({ADMIN_ADJUST:'تعديل من الإدارة',BET:'رهان',PAYOUT:'ربح',WIN:'ربح',REFUND:'استرجاع',SIGNUP:'رصيد ترحيب',WELCOME:'رصيد ترحيب'})[String(r).toUpperCase()] || String(r).replaceAll('_',' ');
+    const ledger = data.ledger.map(item => `<tr><td>${esc(reasonAr(item.reason))}</td><td dir="ltr" class="ledger-amount">${item.amount >= 0 ? '+' : ''}${money(item.amount)} CR</td><td dir="ltr">${esc(item.created_at)}</td></tr>`).join('');
     $('#userDetails').innerHTML = `
       <div class="player-detail-summary">
         <div><span>${t('playerState')}</span><b class="status-pill ${user.is_active ? '':'off'}">${user.is_active ? t('active') : t('suspended')}</b></div>
@@ -211,7 +211,7 @@ $('#creditAmount').addEventListener('input', () => { creditRequestId = null; });
 $('#creditReason').addEventListener('input', () => { creditRequestId = null; });
 $('#creditForm').addEventListener('submit', async event => {
   event.preventDefault();
-  if (Math.abs(Number($('#creditAmount').value)) >= 1000000 && !confirm('Large adjustment: ' + $('#creditAmount').value + ' — confirm?')) return;
+  if (Math.abs(Number($('#creditAmount').value)) >= 1000000 && !confirm('المبلغ كبير جدًا (' + $('#creditAmount').value + '). هل أنت متأكد؟')) return;
   const submit = $('#creditForm button[type="submit"]');
   submit.disabled = true;
   $('#creditMessage').textContent = '';
@@ -290,7 +290,6 @@ $('#exportReport').addEventListener('click', () => {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 });
 
-$('#adminLangToggle').addEventListener('click', () => setLanguage(lang === 'ar' ? 'en' : 'ar'));
 $('#userSearch').addEventListener('input', () => { clearTimeout(window.searchTimer); window.searchTimer = setTimeout(() => loadUsers().catch(fail), 260); });
 $('#refreshAdmin').addEventListener('click', async () => {
   const button = $('#refreshAdmin'); button.disabled = true; clearFail();
@@ -326,11 +325,11 @@ $('#gameControlButton').addEventListener('click', async () => {
 })();
 
 document.addEventListener('click', e => {
-  if (e.target.id === 'zeroBalance') { $('#creditAmount').value = -(window.currentBal || 0); if (!$('#creditReason').value) $('#creditReason').value = 'Balance reset'; }
+  if (e.target.id === 'zeroBalance') { $('#creditAmount').value = -(window.currentBal || 0); if (!$('#creditReason').value) $('#creditReason').value = 'تصفير الرصيد'; }
   if (e.target.id === 'auditCsv') {
     const q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
-    const rows = [['time','admin','action','target','details'], ...(window.auditData || []).map(x => [x.created_at, x.admin, x.action, x.target, x.details])];
+    const rows = [['الوقت','من قام بها','نوع العملية','اللاعب','التفاصيل'], ...(window.auditData || []).map(x => [x.created_at, x.admin, auditLabel(x.action), x.target, x.details])];
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + rows.map(r => r.map(q).join(',')).join('\n')], {type:'text/csv'}));
-    a.download = 'audit.csv'; a.click();
+    a.download = 'سجل-العمليات.csv'; a.click();
   }
 });

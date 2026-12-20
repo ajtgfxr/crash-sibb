@@ -33,7 +33,7 @@
     }
     $('#apGrid').innerHTML = html;
     $('#apGrid').querySelectorAll('.ap-cell:not(:disabled)').forEach(b => b.addEventListener('click', () => pick(+b.dataset.c)));
-    $('#apBal').textContent = real() ? fmt(balance) + ' (محاكاة موحدة)' : fmt(balance) + ' CR (تجريبي)';
+    $('#apBal').textContent = real() ? fmt(balance) + ' (العب واكسب مال حقيقي)' : fmt(balance) + ' CR (تجريبي)';
     $('#apStart').disabled = busy || active;
     $('#apCash').disabled = busy || !active || game.row < 1;
     $('#apCash').textContent = active && game.row > 0 ? `اسحب ${fmt(game.stake * lad[game.row - 1])}` : 'اسحب';
@@ -59,7 +59,8 @@
   }
   const start = () => act(async () => {
     const stake = Number($('#apStake').value);
-    if (real() && balance < Math.max(stake, cfg.minStake)) { say('رصيد المحاكاة الموحدة غير كافٍ. صفحة الشحن غير مفعّلة.', 'lose'); return S.goDeposit(); }
+    if (real() && !S.termsOk()) return S.goDeposit();
+    if (real() && balance < Math.max(stake, cfg.minStake)) { say('رصيدك غير كافٍ. صفحة الدفع غير مفعّلة بعد.', 'lose'); return S.goDeposit(); }
     const d = await S.api('/api/apple/start', { method: 'POST', body: { stake, bombs } });
     game = d.game; balance = d.balance; say('اختار تفاحة من الصف السفلي');
   });
@@ -78,7 +79,7 @@
     await S.ready;
     if (!S.user) { say('سجّل الدخول عشان تبدأ اللعب'); $('#apStart').textContent = 'سجّل الدخول'; $('#apStart').onclick = () => S.openAuth(); $('#apStart').disabled = false; $('#apStart').removeEventListener('click', start); return; }
     await refresh();
-    if (real() && balance < cfg.minStake) say('رصيد المحاكاة الموحدة غير كافٍ. يمكنك متابعة الرصيد الافتراضي من صفحة المحفظة.');
+    if (real() && balance < cfg.minStake) say('رصيدك غير كافٍ. صفحة الدفع غير مفعّلة بعد.');
   }
   init().catch(e => say(e.message, 'lose'));
 })();

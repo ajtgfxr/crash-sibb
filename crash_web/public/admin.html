@@ -4,150 +4,200 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#080a0d">
-  <meta name="description" content="Crash Lab — administrator control room for a virtual-credit simulator.">
-  <title>Crash Lab — Control Room</title>
+  <title>لوحة التحكم — Crash Lab</title>
   <link rel="stylesheet" href="/styles.css">
   <link rel="stylesheet" href="/admin.css">
   <link rel="stylesheet" href="/integration.css">
 </head>
 <body class="admin-page">
   <header class="topbar">
-    <a class="brand" href="/" aria-label="Crash Lab home">
+    <a class="brand" href="/" aria-label="الصفحة الرئيسية">
       <span class="brand-mark">C<span>×</span></span>
-      <span>CRASH<span class="brand-muted">LAB</span><small data-i="controlRoom">CONTROL ROOM</small></span>
+      <span>CRASH<span class="brand-muted">LAB</span><small>لوحة التحكم</small></span>
     </a>
     <div class="top-actions">
-      <button id="adminLangToggle" class="btn btn-outline lang-switch" type="button">العربية</button>
-      <a class="btn btn-outline" href="/crash.html" data-i="backToGame">Back to simulator</a>
-      <button id="adminLogout" class="btn btn-outline" type="button" data-i="signOut">Sign out</button>
+      <button id="refreshAdmin" class="btn btn-outline" type="button" title="تحديث الأرقام">↻ تحديث</button>
+      <a class="btn btn-outline" href="/crash.html">العودة للموقع</a>
+      <button id="adminLogout" class="btn btn-outline" type="button">تسجيل الخروج</button>
     </div>
   </header>
 
   <main class="admin-main">
     <div class="admin-heading">
       <div>
-        <span class="eyebrow" data-i="systemOps">SYSTEM OPERATIONS</span>
-        <h1><span data-i="control">Control</span> <em data-i="room">room.</em></h1>
-        <p data-i="adminIntro">Manage player accounts and virtual demo credits. All adjustments are recorded in the audit trail.</p>
+        <h1>لوحة التحكم</h1>
+        <p class="ad-intro">من هنا تتابع اللاعبين والأرباح وتتحكم في اللعبة. اختر القسم الذي تريده من الأزرار التالية.</p>
       </div>
-      <span class="demo-pill"><i></i><span data-i="virtualOnly">VIRTUAL CREDITS ONLY</span></span>
     </div>
 
     <div id="adminError" class="admin-error hidden" role="alert"></div>
 
-    <section class="admin-stats" aria-label="Overview">
-      <article class="panel stat"><span data-i="registeredPlayers">REGISTERED PLAYERS</span><b id="usersTotal">—</b><small id="usersActive">— active</small></article>
-      <article class="panel stat"><span data-i="roundsGenerated">ROUNDS GENERATED</span><b id="roundsTotal">—</b><small data-i="sinceLaunch">Since simulator launch</small></article>
-      <article class="panel stat"><span data-i="creditsCirculation">DEMO CREDITS IN CIRCULATION</span><b id="creditsTotal">—</b><small data-i="fictionalPoints">Fictional points only</small></article>
-      <article class="panel stat"><span data-i="virtualReserve">VIRTUAL RESERVE</span><b id="reserveTotal">—</b><small id="integrityState" data-i="checkingIntegrity">Checking ledger integrity…</small></article>
-      <article class="panel stat"><span data-i="programProfit">PROGRAM RESULT</span><b id="programProfit">—</b><small data-i="programProfitHelp">Settled game results only</small></article>
-    </section>
+    <nav class="ad-tabs" aria-label="أقسام لوحة التحكم">
+      <button type="button" class="ad-tab on" data-tab="home">🏠 <b>الرئيسية</b><small>ملخص سريع</small></button>
+      <button type="button" class="ad-tab" data-tab="players">👥 <b>اللاعبون</b><small>الحسابات والرصيد</small></button>
+      <button type="button" class="ad-tab" data-tab="money">💰 <b>إضافة رصيد</b><small>لوضع المال الحقيقي</small></button>
+      <button type="button" class="ad-tab" data-tab="profit">📊 <b>الأرباح</b><small>أرقام الألعاب</small></button>
+      <button type="button" class="ad-tab" data-tab="log">📜 <b>السجل</b><small>من فعل ماذا</small></button>
+    </nav>
 
-    <section class="panel" id="gamesPanel" dir="rtl">
-      <div class="panel-title report-title">
-        <div><span class="panel-kicker">إحصائيات الألعاب</span><h3>الطيارة وتفاحة الحظ — تدريب / محاكاة موحدة</h3><p class="panel-help">كل لعبة ووضع لهم أرقام منفصلة. ربح المنصة = الرهانات − المدفوع.</p></div>
-        <div class="report-actions">
-          <label><span>اللعبة</span><select id="gsGame" class="text-input"><option value="all">الكل</option><option value="crash">الطيارة</option><option value="apple">تفاحة الحظ</option></select></label>
-          <label><span>الوضع</span><select id="gsMode" class="text-input"><option value="all">الكل</option><option value="demo">تجريبي</option><option value="real">محاكاة موحدة</option></select></label>
-          <label><span>من</span><input id="gsFrom" type="date"></label>
-          <label><span>إلى</span><input id="gsTo" type="date"></label>
-          <button id="gsRun" class="btn btn-primary" type="button">تحديث</button>
+    <!-- 1) الرئيسية -->
+    <section class="ad-pane on" id="pane-home">
+      <div class="ad-cards">
+        <article class="panel ad-card">
+          <span class="ad-label">👥 عدد اللاعبين</span>
+          <b id="usersTotal" class="ad-big">—</b>
+          <small id="usersActive">—</small>
+          <p class="ad-note">كل من سجّل حسابًا في الموقع. «نشط» يعني حسابه غير موقوف.</p>
+        </article>
+        <article class="panel ad-card">
+          <span class="ad-label">💵 أرباح المنصة</span>
+          <b id="programProfit" class="ad-big">—</b>
+          <small>= مجموع الرهانات − ما دُفع للاعبين</small>
+          <p class="ad-note">إذا كان الرقم موجبًا (+) فالمنصة رابحة، وإذا كان سالبًا (−) فالمنصة خاسرة.</p>
+        </article>
+        <article class="panel ad-card">
+          <span class="ad-label">✈️ حالة لعبة الطيارة</span>
+          <b id="gameState" class="ad-big">—</b>
+          <small id="gameControlNote">—</small>
+          <button id="gameControlButton" class="btn btn-outline ad-wide" type="button">إيقاف اللعبة بعد الجولة الحالية</button>
+        </article>
+      </div>
+
+      <details class="panel ad-details">
+        <summary>أرقام إضافية (للمتقدمين فقط — يمكنك تجاهلها)</summary>
+        <div class="ad-cards ad-small">
+          <article class="ad-mini"><span>عدد الجولات من البداية</span><b id="roundsTotal">—</b></article>
+          <article class="ad-mini"><span>مجموع أرصدة اللاعبين التجريبية</span><b id="creditsTotal">—</b></article>
+          <article class="ad-mini"><span>رصيد المنصة (الخزنة)</span><b id="reserveTotal">—</b><small id="integrityState">—</small></article>
+          <article class="ad-mini"><span>حالة اللعبة الآن</span><b id="opsState">—</b></article>
+          <article class="ad-mini"><span>اللاعبون النشطون</span><b id="opsPlayers">—</b></article>
+          <article class="ad-mini"><span>المتاح في الخزنة</span><b id="opsReserve">—</b></article>
         </div>
-      </div>
-      <div id="gsCards" class="report-stats"></div>
-      <div class="report-grid">
-        <div><h4>الإجماليات اليومية</h4><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>اليوم</th><th>اللعبة</th><th>الوضع</th><th>الألعاب</th><th>الرهانات</th><th>ربح المنصة</th></tr></thead><tbody id="gsDaily"><tr><td colspan="6">جارٍ التحميل…</td></tr></tbody></table></div></div>
-        <div><h4>أفضل اللاعبين (صافي اللاعب)</h4><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>اللاعب</th><th>اللعبة</th><th>الوضع</th><th>الألعاب</th><th>الصافي</th></tr></thead><tbody id="gsPlayers"><tr><td colspan="5">جارٍ التحميل…</td></tr></tbody></table></div></div>
-      </div>
-      <div class="panel-title" style="margin-top:6px"><div><h4>تعديل رصيد المحاكاة الموحدة (يدوي)</h4><p class="panel-help">رصيد افتراضي واحد مشترك بين اللعبتين. كل عملية بتتسجل في سجل المراجعة. إجمالي أرصدة المحاكاة: <b id="gsWallets">—</b></p></div></div>
-      <div class="report-actions" style="padding:0 16px 14px"><input id="rcUser" class="text-input" placeholder="اسم اللاعب"><input id="rcAmount" class="text-input" type="number" step="0.001" placeholder="المبلغ (+ / −)"><input id="rcReason" class="text-input" maxlength="120" placeholder="السبب"><button id="rcSave" class="btn btn-primary" type="button">تنفيذ</button><span id="rcMsg" class="form-message"></span></div>
-      <h4 style="margin:14px 16px 6px">تفاحة الحظ حسب مستوى الصعوبة</h4>
-      <div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>الوضع</th><th>الفاسدة بالصف</th><th>الألعاب</th><th>الرهانات</th><th>المدفوع</th><th>نسبة عائد اللاعب</th></tr></thead><tbody id="gsLevels"><tr><td colspan="6">—</td></tr></tbody></table></div>
+      </details>
     </section>
 
-    <section class="panel game-control">
-      <div>
-        <span class="panel-kicker" data-i="roundControl">ROUND CONTROL</span>
-        <h3><span data-i="simulationStatus">Simulation status:</span> <b id="gameState">—</b></h3>
-        <p id="gameControlNote" data-i="finishBeforePause">The current flight will finish before the simulator pauses.</p>
-      </div>
-      <button id="gameControlButton" class="btn btn-outline" type="button" data-i="stopAfterRound">STOP AFTER ROUND</button>
-    </section>
-
-    <section class="admin-content">
+    <!-- 2) اللاعبون -->
+    <section class="ad-pane" id="pane-players">
       <article class="panel admin-users">
         <div class="panel-title">
-          <div><span class="panel-kicker" data-i="playerDirectory">PLAYER DIRECTORY</span><h3 data-i="playerAccounts">Player accounts</h3><p class="panel-help" data-i="userDirectoryHelp">Search, adjust demo credits, or pause an account.</p></div>
-          <input id="userSearch" class="admin-search" type="search" placeholder="Search username…" autocomplete="off">
+          <div>
+            <h3>قائمة اللاعبين</h3>
+            <p class="panel-help">اكتب اسم اللاعب في خانة البحث. بعد ذلك اضغط: <b>عرض البيانات</b> لرؤية نشاطه، أو <b>تعديل الرصيد</b> لإضافة/خصم رصيد تجريبي، أو <b>إيقاف الحساب</b> لمنعه من اللعب.</p>
+          </div>
+          <input id="userSearch" class="admin-search" type="search" placeholder="ابحث باسم اللاعب…" autocomplete="off">
         </div>
         <div class="admin-table-wrap"><table class="admin-table">
-          <thead><tr><th data-i="player">PLAYER</th><th data-i="demoCredits">DEMO CREDITS</th><th data-i="status">STATUS</th><th data-i="joined">JOINED</th><th data-i="actions">ACTIONS</th></tr></thead>
-          <tbody id="userRows"><tr><td colspan="5" data-i="loadingAccounts">Loading accounts…</td></tr></tbody>
+          <thead><tr><th>اللاعب</th><th>الرصيد التجريبي</th><th>حالة الحساب</th><th>تاريخ التسجيل</th><th>ماذا تريد أن تفعل؟</th></tr></thead>
+          <tbody id="userRows"><tr><td colspan="5">جارٍ تحميل اللاعبين…</td></tr></tbody>
         </table></div>
       </article>
-
-      
     </section>
 
-    <section class="panel audit-panel"><button type="button" id="auditCsv" class="btn" style="margin:12px 16px 0">Export CSV</button>
-      <div class="panel-title"><div><span class="panel-kicker" data-i="accountability">ACCOUNTABILITY</span><h3 data-i="auditTrail">Administrative audit trail</h3><p class="panel-help" data-i="auditHelp">A record of account, balance, and simulator-control changes.</p></div></div>
-      <div class="admin-table-wrap"><table class="admin-table"><thead><tr><th data-i="time">TIME</th><th data-i="administrator">ADMINISTRATOR</th><th data-i="action">ACTION</th><th data-i="target">TARGET</th><th data-i="details">DETAILS</th></tr></thead><tbody id="auditRows"><tr><td colspan="5" data-i="loadingAudit">Loading audit trail…</td></tr></tbody></table></div>
-    </section>
-
-    <section class="panel report-panel">
-      <div class="panel-title report-title">
-        <div><span class="panel-kicker" data-i="reporting">REPORTING</span><h3 data-i="operationsReport">Operations report</h3><p class="panel-help" data-i="reportHelp">Rounds, bets, payouts, player performance, and daily totals.</p></div>
-        <div class="report-actions">
-          <label><span data-i="fromDate">From</span><input id="reportFrom" type="date" aria-label="From date"></label>
-          <label><span data-i="toDate">To</span><input id="reportTo" type="date" aria-label="To date"></label>
-          <button id="loadReport" class="btn btn-primary" type="button" data-i="runReport">RUN REPORT</button>
-          <button id="exportReport" class="btn btn-outline" type="button" data-i="exportCsv">EXPORT CSV</button>
+    <!-- 3) إضافة رصيد -->
+    <section class="ad-pane" id="pane-money">
+      <article class="panel ad-form-card">
+        <div class="panel-title"><div>
+          <h3>إضافة أو خصم رصيد (وضع العب واكسب مال حقيقي)</h3>
+          <p class="panel-help">اتبع الخطوات الثلاث ثم اضغط «تنفيذ». كل عملية تُسجَّل في قسم «السجل».</p>
+        </div></div>
+        <div class="ad-steps">
+          <label class="ad-field"><span><i>1</i> اسم اللاعب</span><input id="rcUser" class="text-input" placeholder="اكتب اسم اللاعب كما هو بالضبط" autocomplete="off"></label>
+          <label class="ad-field"><span><i>2</i> ماذا تريد؟</span>
+            <select id="rcType" class="text-input"><option value="add">➕ إضافة رصيد</option><option value="deduct">➖ خصم رصيد</option></select></label>
+          <label class="ad-field"><span><i>3</i> المبلغ</span><input id="rcAmount" class="text-input" type="number" min="0" step="0.01" placeholder="اكتب رقمًا فقط، مثال: 500"></label>
+          <label class="ad-field"><span>السبب (مطلوب)</span><input id="rcReason" class="text-input" maxlength="120" placeholder="مثال: هدية ترحيب"></label>
         </div>
-      </div>
-      <div class="report-stats">
-        <div><span data-i="rounds">ROUNDS</span><b id="reportRounds">—</b></div>
-        <div><span data-i="bets">BETS</span><b id="reportBets">—</b></div>
-        <div><span data-i="staked">STAKED</span><b id="reportStaked">—</b></div>
-        <div><span data-i="paidOut">PAID OUT</span><b id="reportPaid">—</b></div>
-        <div><span data-i="averageCrash">AVG. CRASH</span><b id="reportAverage">—</b></div>
-        <div><span data-i="highestCrash">HIGHEST CRASH</span><b id="reportHighest">—</b></div>
-      </div>
-      <div class="report-grid">
-        <div><h4 data-i="topPlayers">Top players</h4><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th data-i="player">PLAYER</th><th data-i="bets">BETS</th><th data-i="staked">STAKED</th><th data-i="net">NET</th></tr></thead><tbody id="reportPlayers"><tr><td colspan="4" data-i="runReportToLoad">Run a report to load data.</td></tr></tbody></table></div></div>
-        <div><h4 data-i="dailyTotals">Daily totals</h4><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th data-i="day">DAY</th><th data-i="rounds">ROUNDS</th><th data-i="bets">BETS</th><th data-i="staked">STAKED</th></tr></thead><tbody id="reportDaily"><tr><td colspan="4" data-i="runReportToLoad">Run a report to load data.</td></tr></tbody></table></div></div>
-      </div>
+        <div class="ad-actions"><button id="rcSave" class="btn btn-primary" type="button">تنفيذ</button><span id="rcMsg" class="form-message" role="status"></span></div>
+        <p class="ad-note">مجموع أرصدة هذا الوضع عند كل اللاعبين الآن: <b id="gsWallets">—</b></p>
+        <p class="ad-note">ملحوظة: لا توجد بوابة دفع متصلة بعد، لذلك يتم تعديل هذا الرصيد يدويًا من هنا فقط.</p>
+      </article>
+      <article class="panel ad-help">
+        <b>تريد تعديل الرصيد التجريبي؟</b>
+        <p>اذهب إلى قسم «👥 اللاعبون» وبجوار اسم اللاعب اضغط «تعديل الرصيد».</p>
+      </article>
     </section>
-    <section class="ops-bottom">
-      <article class="panel admin-ops">
-        <div class="panel-title"><div><span class="panel-kicker" data-i="operations">OPERATIONS</span><h3 data-i="atGlance">At a glance</h3></div><button id="refreshAdmin" class="icon-btn" type="button" title="Refresh" aria-label="Refresh">↻</button></div>
-        <div class="ops-list">
-          <div><span data-i="gameStateLabel">Game state</span><b id="opsState">—</b></div>
-          <div><span data-i="activePlayers">Active players</span><b id="opsPlayers">—</b></div>
-          <div><span data-i="availableReserve">Available reserve</span><b id="opsReserve">—</b></div>
+
+    <!-- 4) الأرباح -->
+    <section class="ad-pane" id="pane-profit">
+      <article class="panel" id="gamesPanel">
+        <div class="panel-title report-title">
+          <div><h3>أرباح الألعاب</h3><p class="panel-help">لكل لعبة ولكل وضع أرقام منفصلة. <b>ربح المنصة = مجموع الرهانات − ما دُفع للاعبين</b>. اختر ما تريد ثم اضغط «عرض».</p></div>
+          <div class="report-actions">
+            <label><span>اللعبة</span><select id="gsGame" class="text-input"><option value="all">الكل</option><option value="crash">الطيارة</option><option value="apple">تفاحة الحظ</option></select></label>
+            <label><span>الوضع</span><select id="gsMode" class="text-input"><option value="all">الكل</option><option value="demo">تجريبي</option><option value="real">العب واكسب مال حقيقي</option></select></label>
+            <label><span>من تاريخ</span><input id="gsFrom" type="date"></label>
+            <label><span>إلى تاريخ</span><input id="gsTo" type="date"></label>
+            <button id="gsRun" class="btn btn-primary" type="button">عرض</button>
+          </div>
         </div>
-        <p class="ops-note" data-i="pauseExplanation">Pause safely: the current round and its result finish before new rounds stop.</p>
+        <div id="gsCards" class="ad-gs-cards"></div>
+        <div class="report-grid">
+          <div><h4>الأرباح يومًا بيوم</h4><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>اليوم</th><th>اللعبة</th><th>الوضع</th><th>عدد الألعاب</th><th>مجموع الرهانات</th><th>ربح المنصة</th></tr></thead><tbody id="gsDaily"><tr><td colspan="6">جارٍ التحميل…</td></tr></tbody></table></div></div>
+          <div><h4>أكثر اللاعبين ربحًا</h4><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>اللاعب</th><th>اللعبة</th><th>الوضع</th><th>عدد الألعاب</th><th>ربح اللاعب</th></tr></thead><tbody id="gsPlayers"><tr><td colspan="5">جارٍ التحميل…</td></tr></tbody></table></div></div>
+        </div>
+        <h4 class="ad-sub">تفاحة الحظ حسب الصعوبة</h4>
+        <div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>الوضع</th><th>التفاحات الفاسدة في الصف</th><th>عدد الألعاب</th><th>مجموع الرهانات</th><th>ما دُفع للاعبين</th><th>نسبة ما عاد للاعبين</th></tr></thead><tbody id="gsLevels"><tr><td colspan="6">—</td></tr></tbody></table></div>
+      </article>
+
+      <details class="panel ad-details">
+        <summary>تقرير مفصل للطيارة (اختياري)</summary>
+        <div class="report-actions ad-pad">
+          <label><span>من تاريخ</span><input id="reportFrom" type="date"></label>
+          <label><span>إلى تاريخ</span><input id="reportTo" type="date"></label>
+          <button id="loadReport" class="btn btn-primary" type="button">إنشاء التقرير</button>
+          <button id="exportReport" class="btn btn-outline" type="button">حفظ كملف Excel</button>
+        </div>
+        <div class="report-stats">
+          <div><span>عدد الجولات</span><b id="reportRounds">—</b></div>
+          <div><span>عدد الرهانات</span><b id="reportBets">—</b></div>
+          <div><span>مجموع الرهانات</span><b id="reportStaked">—</b></div>
+          <div><span>ما دُفع للاعبين</span><b id="reportPaid">—</b></div>
+          <div><span>متوسط المضاعف</span><b id="reportAverage">—</b></div>
+          <div><span>أعلى مضاعف</span><b id="reportHighest">—</b></div>
+        </div>
+        <div class="report-grid">
+          <div><h4>أفضل اللاعبين</h4><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>اللاعب</th><th>عدد الرهانات</th><th>مجموع رهاناته</th><th>صافي ربحه</th></tr></thead><tbody id="reportPlayers"><tr><td colspan="4">اضغط «إنشاء التقرير» لعرض البيانات.</td></tr></tbody></table></div></div>
+          <div><h4>يومًا بيوم</h4><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>اليوم</th><th>الجولات</th><th>الرهانات</th><th>المجموع</th></tr></thead><tbody id="reportDaily"><tr><td colspan="4">اضغط «إنشاء التقرير» لعرض البيانات.</td></tr></tbody></table></div></div>
+        </div>
+      </details>
+    </section>
+
+    <!-- 5) السجل -->
+    <section class="ad-pane" id="pane-log">
+      <article class="panel audit-panel">
+        <div class="panel-title"><div>
+          <h3>سجل العمليات</h3>
+          <p class="panel-help">هنا يظهر كل ما فعله المسؤولون: تعديل رصيد، إيقاف لاعب، وغيره. لا يمكن حذف أي سطر منه.</p>
+        </div><button type="button" id="auditCsv" class="btn">حفظ كملف Excel</button></div>
+        <div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>الوقت</th><th>من قام بها</th><th>نوع العملية</th><th>اللاعب</th><th>التفاصيل</th></tr></thead><tbody id="auditRows"><tr><td colspan="5">جارٍ التحميل…</td></tr></tbody></table></div>
       </article>
     </section>
   </main>
 
   <div id="creditModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="creditTitle">
     <div class="modal-backdrop" data-close></div><div class="modal-card">
-      <button class="modal-close" data-close type="button" aria-label="Close">×</button>
-      <span class="panel-kicker" data-i="creditAdjustment">DEMO CREDIT ADJUSTMENT</span>
-      <h2 id="creditTitle" data-i="adjustBalance">Adjust player balance</h2>
-      <p class="modal-copy" data-i="creditModalHelp">This changes fictional points only. Enter a positive or negative amount and provide a reason.</p>
-      <form id="creditForm"><input id="targetId" type="hidden"><label class="field-label" for="creditAmount" data-i="amount">Amount (+ / −)</label><input id="creditAmount" class="text-input" type="number" step=".001" required><label class="field-label" for="creditReason" data-i="reason">Reason</label><input id="creditReason" class="text-input" maxlength="120" minlength="4" required><button type="button" id="zeroBalance" class="btn btn-wide" style="margin-bottom:8px">Zero balance · تصفير الرصيد</button><button class="btn btn-primary btn-wide" type="submit" data-i="saveAdjustment">SAVE ADJUSTMENT</button><p id="creditMessage" class="form-message" role="alert"></p></form>
+      <button class="modal-close" data-close type="button" aria-label="إغلاق">×</button>
+      <h2 id="creditTitle">تعديل الرصيد التجريبي</h2>
+      <p class="modal-copy">اكتب رقمًا <b>بدون علامة</b> للإضافة (مثال: 500) أو رقمًا <b>بعلامة ناقص</b> للخصم (مثال: -200). ثم اكتب السبب.</p>
+      <form id="creditForm"><input id="targetId" type="hidden">
+        <label class="field-label" for="creditAmount">المبلغ</label><input id="creditAmount" class="text-input" type="number" step=".001" required placeholder="500 أو -200">
+        <label class="field-label" for="creditReason">السبب</label><input id="creditReason" class="text-input" maxlength="120" minlength="4" required placeholder="مثال: هدية ترحيب">
+        <button type="button" id="zeroBalance" class="btn btn-wide" style="margin-bottom:8px">تصفير الرصيد (جعله صفرًا)</button>
+        <button class="btn btn-primary btn-wide" type="submit">حفظ</button>
+        <p id="creditMessage" class="form-message" role="alert"></p>
+      </form>
     </div>
   </div>
 
   <div id="userModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="userTitle">
     <div class="modal-backdrop" data-close-user></div><div class="modal-card wide-modal">
-      <button class="modal-close" data-close-user type="button" aria-label="Close">×</button>
-      <span class="panel-kicker" data-i="playerDetails">PLAYER DETAILS</span><h2 id="userTitle">Player</h2><div id="userDetails" class="account-details" data-i="loading">Loading…</div>
+      <button class="modal-close" data-close-user type="button" aria-label="إغلاق">×</button>
+      <h2 id="userTitle">اللاعب</h2><div id="userDetails" class="account-details">جارٍ التحميل…</div>
     </div>
   </div>
   <div id="toast" class="toast" role="status"></div>
   <script src="/admin.js" defer></script>
   <script src="/admin-games.js" defer></script>
+  <script src="/admin-ui.js" defer></script>
 </body>
 </html>

@@ -3,15 +3,15 @@
   const q = s => document.querySelector(s);
   const e = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const n = v => Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const GAME = { crash: 'الطيارة', apple: 'تفاحة الحظ' }, MODE = { demo: 'تجريبي', real: 'محاكاة موحدة' };
+  const GAME = { crash: 'الطيارة', apple: 'تفاحة الحظ' }, MODE = { demo: 'تجريبي', real: 'العب واكسب مال حقيقي' };
   const pct = (a, b) => b ? (a / b * 100).toFixed(1) + '%' : '—';
   let data = null;
 
   function card(game, mode, s) {
     s = s || { games: 0, players: 0, wins: 0, staked: 0, paid: 0 };
     const profit = s.staked - s.paid;
-    return `<div><span>${GAME[game]} · ${MODE[mode]}</span><b>${n(profit)}</b>
-      <small>ربح المنصة (${pct(profit, s.staked)}) · ${s.games} لعبة · ${s.players} لاعب · رهانات ${n(s.staked)} · مدفوع ${n(s.paid)}</small></div>`;
+    return `<div><span>${GAME[game]} — ${MODE[mode]}</span><b dir="ltr">${profit > 0 ? '+' : ''}${n(profit)}</b>
+      <small>ربح المنصة${profit < 0 ? ' (خسارة)' : ''}<br>عدد الألعاب: ${s.games} · عدد اللاعبين: ${s.players}<br>مجموع الرهانات: ${n(s.staked)} · دُفع للاعبين: ${n(s.paid)}</small></div>`;
   }
   function render() {
     if (!data) return;
@@ -36,10 +36,17 @@
   q('#gsRun').addEventListener('click', load);
   q('#gsGame').addEventListener('change', render); q('#gsMode').addEventListener('change', render);
   q('#rcSave').addEventListener('click', async () => {
-    const msg = q('#rcMsg'); msg.textContent = '';
+    const msg = q('#rcMsg'); msg.style.color = ''; msg.textContent = '';
+    const user = q('#rcUser').value.trim(), raw = Math.abs(Number(q('#rcAmount').value)), reason = q('#rcReason').value.trim();
+    if (!user) { msg.textContent = 'اكتب اسم اللاعب أولًا.'; return; }
+    if (!raw || !isFinite(raw)) { msg.textContent = 'اكتب المبلغ كرقم أكبر من صفر.'; return; }
+    if (reason.length < 4) { msg.textContent = 'اكتب سببًا من 4 أحرف على الأقل.'; return; }
+    const deduct = q('#rcType').value === 'deduct', amount = deduct ? -raw : raw;
+    if (!confirm((deduct ? 'خصم ' : 'إضافة ') + n(raw) + ' ' + (deduct ? 'من' : 'إلى') + ' رصيد اللاعب ' + user + '؟')) return;
     try {
-      const r = await api('/api/admin/real-credit', { method: 'POST', body: JSON.stringify({ username: q('#rcUser').value.trim(), amount: q('#rcAmount').value, reason: q('#rcReason').value.trim() }) });
-      msg.style.color = ''; msg.textContent = `تم. رصيد المحاكاة الموحدة الجديد: ${n(r.real)}`; load();
+      const r = await api('/api/admin/real-credit', { method: 'POST', body: JSON.stringify({ username: user, amount, reason }) });
+      msg.style.color = '#3ddc84'; msg.textContent = `تم بنجاح. رصيد اللاعب الآن: ${n(r.real)}`;
+      q('#rcAmount').value = ''; q('#rcReason').value = ''; load();
     } catch (err) { msg.textContent = err.message; }
   });
   load();

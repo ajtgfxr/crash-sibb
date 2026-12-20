@@ -56,3 +56,18 @@ details.sx-faq{border-bottom:1px solid var(--sx-line);padding:10px 0}details.sx-
   .sx-bar a.on{color:var(--sx-green2)}
   .sx-h1{font-size:21px}
 }
+
+.sx-warn{border-color:#6b5514;background:#1d1807}
+.sx-rules{margin:0;padding-inline-start:20px;line-height:1.9;font-size:14px}
+.sx-check{display:flex;gap:10px;align-items:flex-start;padding:8px 0;font-size:14px;line-height:1.6;cursor:pointer}
+.sx-check input{margin-top:5px;width:18px;height:18px;flex:none}
+.sx-btn.dis,.sx-btn:disabled{opacity:.45;cursor:not-allowed}
+
+/* Mobile header: never wider than the screen (wallet is already in the bottom bar) */
+@media(max-width:760px){
+  .sx-top-in{gap:6px;padding:8px 10px}
+  .sx-side{min-width:0;gap:6px}
+  .sx-side #sxDeposit,.sx-side .sx-user{display:none}
+  .sx-side .sx-badge{max-width:172px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px}
+  .sx-side .sx-btn{padding-inline:10px}
+}
