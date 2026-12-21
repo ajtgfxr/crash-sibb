@@ -25,7 +25,7 @@
   window.Site = Site;
 
   const TABS = [['home', '/', 'الرئيسية', '🏠'], ['crash', '/crash.html', 'الطيارة', '✈️'], ['apple', '/apple.html', 'تفاحة الحظ', '🍎'],
-    ['promo', '/promo.html', 'المختبر', '🧪'], ['wallet', '/wallet.html', 'المحفظة التجريبية', '💳'], ['help', '/help.html', 'المساعدة', '❓'], ['account', '/account.html', 'حسابي', '👤']];
+    ['promo', '/promo.html', 'المختبر', '🧪'], ['wallet', '/wallet.html', 'المحفظة', '💳'], ['help', '/help.html', 'المساعدة', '❓'], ['account', '/account.html', 'حسابي', '👤']];
   const BAR = ['home', 'crash', 'apple', 'wallet', 'account'];
 
   function renderNav() {
@@ -37,12 +37,12 @@
         <a class="sx-logo" href="/">Crash<i>Lab</i></a>
         <nav class="sx-tabs">${TABS.map(t => `<a class="sx-tab${t[0] === page ? ' on' : ''}" href="${t[1]}">${t[3]} ${t[2]}</a>`).join('')}</nav>
         <div class="sx-side">
-          ${u ? `<button class="sx-badge ${real ? 'real' : 'demo'}" id="sxMode" type="button">${real ? 'حقيقي · معاينة فقط' : 'افتراضي'} ⇄</button>` : ''}
+          ${u ? `<button class="sx-badge ${real ? 'real' : 'demo'}" id="sxMode" type="button">${real ? 'حقيقي' : 'تجريبي'} ⇄</button>` : ''}
           <a class="sx-btn gold" href="/wallet.html" id="sxDeposit">المحفظة</a>
           ${u ? `<span class="sx-user">${esc(u.username)}</span><button class="sx-btn" id="sxLogout" type="button">خروج</button>`
               : `<button class="sx-btn go" id="sxLogin" type="button">تسجيل الدخول</button>`}
         </div></div>
-        ${u && real ? `<div class="sx-realbar" dir="rtl">وضع المحفظة التجريبي غير مفعّل للعب أو للمعاملات. <a href="/crash.html" id="sxBackDemo">العودة للمحاكاة الافتراضية</a></div>` : ''}
+        ${u && real ? `<div class="sx-realbar" dir="rtl">السحب والإيداع غير متاحين في هذا الإصدار. <a href="/crash.html" id="sxBackDemo">اذهب للتجربة</a></div>` : ''}
       </header>
       <nav class="sx-bar" dir="rtl">${TABS.filter(t => BAR.includes(t[0])).map(t => `<a class="${t[0] === page ? 'on' : ''}" href="${t[1]}"><b>${t[3]}</b>${t[2]}</a>`).join('')}</nav>`;
     host.querySelector('#sxLogin')?.addEventListener('click', () => Site.openAuth());
@@ -64,9 +64,9 @@
   // ---- mode choice shown immediately after the first authenticated session ----
   function askMode(force) {
     if (document.querySelector('.sx-modal.mode')) return;
-    const m = modal(`<h2 class="sx-h2">اختار طريقة التجربة</h2><p class="sx-muted" style="margin:0">اختيارك بيتحفظ في حسابك، وتقدر تغيّره من هنا في أي وقت.</p>
-      <div class="sx-choice"><button id="mDemo" type="button"><b>🎮 محاكاة افتراضية</b><span class="sx-muted">اللعب بالنقاط الافتراضية فقط. تقدر تدخل الطيارة وتفاحة الحظ.</span></button>
-      <button id="mReal" type="button" class="real"><b>💼 حقيقي — واجهة تجريبية فقط</b><span class="sx-muted">للتجربة البصرية فقط. سيتم فتح صفحة المحفظة الفارغة؛ لا توجد أموال حقيقية أو إيداع أو سحب أو لعب بهذا الوضع.</span></button></div>`);
+    const m = modal(`<h2 class="sx-h2">اختار طريقة اللعب</h2><p class="sx-muted" style="margin:0">تقدر تغيّر اختيارك في أي وقت من شريط الموقع.</p>
+      <div class="sx-choice"><button id="mDemo" type="button"><b>🎮 تجريبي</b><span class="sx-muted">5,000 نقطة بداية، ومحفظة واحدة مشتركة بين الطيارة وتفاحة الحظ.</span></button>
+      <button id="mReal" type="button" class="real"><b>💼 حقيقي</b><span class="sx-muted">يفتح صفحة المحفظة. السحب والإيداع غير متاحين في هذا الإصدار.</span></button></div>`);
     m.classList.add('mode');
     const done = async (mode) => {
       try { await Site.setMode(mode); } catch (e) { toast(e.message); return; }
@@ -131,6 +131,7 @@
     if (Site.user?.mode) store.set('crashlab.mode', Site.user.mode);
     renderNav();
     if (Site.user && Site.mode === 'real' && (page === 'crash' || page === 'apple')) { location.replace('/wallet.html'); return Site.user; }
+    if (Site.user && page === 'wallet' && Site.mode !== 'real') { askMode(false); return Site.user; }
     const modeWasChosen = Site.user?.displayId
       ? store.get(`crashlab.modeAsked.${Site.user.displayId}`) === '1'
       : store.sget('crashlab.modeAsked') === '1';

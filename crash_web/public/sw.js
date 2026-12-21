@@ -1,4 +1,4 @@
-const CACHE = 'crashlab-shell-v2';
+const CACHE = 'crashlab-shell-v3';
 const CORE = ['/', '/index.html', '/site.css', '/site.js', '/styles.css', '/game.css', '/integration.css', '/apple.css', '/apple.js', '/app.js', '/audio.js', '/manifest.webmanifest', '/offline.html', '/assets/icon.png', '/assets/icon-192.svg', '/assets/icon-512.svg'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(CORE.map(path => new Request(path, { cache: 'reload' }))).catch(() => {})).then(() => self.skipWaiting()));

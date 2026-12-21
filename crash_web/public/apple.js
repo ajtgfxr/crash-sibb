@@ -33,11 +33,10 @@
     }
     $('#apGrid').innerHTML = html;
     $('#apGrid').querySelectorAll('.ap-cell:not(:disabled)').forEach(b => b.addEventListener('click', () => pick(+b.dataset.c)));
-    $('#apBal').textContent = fmt(balance) + ' CR (افتراضي)';
+    $('#apBal').textContent = fmt(balance) + ' CR';
     $('#apStart').disabled = busy || active;
     $('#apCash').disabled = busy || !active || game.row < 1;
     $('#apCash').textContent = active && game.row > 0 ? `اسحب ${fmt(game.stake * lad[game.row - 1])}` : 'اسحب';
-    $('#apRefill').classList.toggle('sx-hidden', active || balance >= cfg.minStake);
   }
   async function refresh() {
     const d = await S.api('/api/apple/state'); balance = d.balance; game = d.game; draw();
@@ -70,7 +69,6 @@
     levels(); draw();
     $('#apStart').addEventListener('click', start); $('#apCash').addEventListener('click', cash);
     document.querySelectorAll('[data-s]').forEach(b => b.addEventListener('click', () => { $('#apStake').value = b.dataset.s; }));
-    $('#apRefill').addEventListener('click', () => act(async () => { const d = await S.api('/api/apple/refill', { method: 'POST' }); balance = d.balance; say('تم شحن الرصيد التجريبي'); }));
     await S.ready;
     if (real()) { location.replace('/wallet.html'); return; }
     if (!S.user) { say('سجّل الدخول عشان تبدأ اللعب'); $('#apStart').textContent = 'سجّل الدخول'; $('#apStart').onclick = () => S.openAuth(); $('#apStart').disabled = false; $('#apStart').removeEventListener('click', start); return; }

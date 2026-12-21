@@ -285,7 +285,7 @@ async function history(env, limit = 12) {
 
 async function placeBet(request, env, user) {
   requireAuth(user);
-  if (user.play_mode === 'real') fail('وضع المحفظة التجريبي للعرض فقط ولا يسمح باللعب أو خصم نقاط.', 403);
+  if (user.play_mode === 'real') fail('اللعب متاح من الوضع التجريبي فقط.', 403);
   const limited = rateLimit(request, env, 'game-action', 50, 60 * 1000, String(user.id));
   const body = await parseBody(request);
   const stakeMilli = creditsToMilli(body?.stake);
@@ -311,7 +311,9 @@ async function placeBet(request, env, user) {
         AND EXISTS (SELECT 1 FROM users WHERE id = ? AND credits_milli >= ?)
         AND NOT EXISTS (SELECT 1 FROM bets WHERE round_id = ? AND user_id = ?)
         AND (SELECT value FROM game_settings WHERE key = 'reserve_milli') >=
-          COALESCE((SELECT SUM(stake_milli * 29) FROM bets WHERE status = 'ACTIVE' AND mode='demo'), 0) + (? * 29)
+          COALESCE((SELECT SUM(stake_milli * 29) FROM bets WHERE status = 'ACTIVE' AND mode='demo'), 0) +
+          COALESCE((SELECT SUM(CAST(stake_milli * CASE bombs WHEN 2 THEN 10545 WHEN 3 THEN 80078 WHEN 4 THEN 2562500 ELSE 0 END / 1000 AS INTEGER))
+            FROM apple_games WHERE status='ACTIVE' AND mode='demo'), 0) + (? * 29)
       RETURNING id`,
       [live.id, user.id, stakeMilli, auto, mode, live.id, Date.now(), user.id,
        user.id, stakeMilli, live.id, user.id, stakeMilli]).first();
@@ -334,7 +336,7 @@ async function placeBet(request, env, user) {
 
 async function cashout(request, env, user) {
   requireAuth(user);
-  if (user.play_mode === 'real') fail('وضع المحفظة التجريبي للعرض فقط ولا يسمح باللعب أو التسوية.', 403);
+  if (user.play_mode === 'real') fail('اللعب متاح من الوضع التجريبي فقط.', 403);
   await rateLimit(request, env, 'game-action', 50, 60 * 1000);
   const now = Date.now();
   const row = await first(env.DB, `SELECT r.id, r.betting_ends_at, r.crash_point, b.stake_milli, b.auto_cashout, b.mode
@@ -369,12 +371,18 @@ async function adminOverview(env) {
   const credits = await first(env.DB, 'SELECT COALESCE(SUM(credits_milli), 0) AS total FROM users');
   const settingsRows = await all(env.DB, 'SELECT key, value FROM game_settings');
   const s = Object.fromEntries(settingsRows.map(row => [row.key, Number(row.value)]));
-  const liabilities = await first(env.DB, "SELECT COALESCE(SUM(stake_milli * 29), 0) AS total FROM bets WHERE status = 'ACTIVE' AND mode='demo'");
-  const escrow = await first(env.DB, "SELECT COALESCE(SUM(stake_milli), 0) AS total FROM bets WHERE status = 'ACTIVE'");
-  const program = await first(env.DB, `SELECT COALESCE(SUM(CASE
-    WHEN status = 'LOST' THEN stake_milli
-    WHEN status = 'CASHED_OUT' THEN stake_milli - payout_milli
-    ELSE 0 END), 0) AS net FROM bets`);
+  const liabilities = await first(env.DB, `SELECT
+    COALESCE((SELECT SUM(stake_milli * 29) FROM bets WHERE status='ACTIVE' AND mode='demo'),0) +
+    COALESCE((SELECT SUM(CAST(stake_milli * CASE bombs WHEN 2 THEN 10545 WHEN 3 THEN 80078 WHEN 4 THEN 2562500 ELSE 0 END / 1000 AS INTEGER))
+      FROM apple_games WHERE status='ACTIVE' AND mode='demo'),0) AS total`);
+  const escrow = await first(env.DB, `SELECT
+    COALESCE((SELECT SUM(stake_milli) FROM bets WHERE status='ACTIVE' AND mode='demo'),0) +
+    COALESCE((SELECT SUM(stake_milli) FROM apple_games WHERE status='ACTIVE' AND mode='demo'),0) AS total`);
+  const program = await first(env.DB, `SELECT
+    COALESCE((SELECT SUM(CASE WHEN status='LOST' THEN stake_milli
+      WHEN status='CASHED_OUT' THEN stake_milli-payout_milli ELSE 0 END) FROM bets WHERE mode='demo'),0) +
+    COALESCE((SELECT SUM(CASE WHEN status='LOST' THEN stake_milli
+      WHEN status='CASHED' THEN stake_milli-payout_milli ELSE 0 END) FROM apple_games WHERE mode='demo'),0) AS net`);
   return json({
     users: { total: Number(users.total), active: Number(users.active) }, rounds: { total: Number(rounds.total) },
     credits: { total: Number(credits.total) / SCALE }, reserve: Number(s.reserve_milli) / SCALE,
@@ -400,16 +408,18 @@ async function adminSystemHealth(env) {
   }
   let coordinatorStatus = 'ok';
   try { await syncCoordinator(env); } catch { coordinatorStatus = 'degraded'; }
-  const [sessions, activeBets, activeRound, recentLimits] = await Promise.all([
+  const [sessions, activeBets, activeAppleGames, activeRound, recentLimits] = await Promise.all([
     first(env.DB, 'SELECT COUNT(*) AS total FROM sessions WHERE expires_at > ?', [Date.now()]).catch(() => ({ total: 0 })),
-    first(env.DB, "SELECT COUNT(*) AS total FROM bets WHERE status='ACTIVE'").catch(() => ({ total: 0 })),
+    first(env.DB, "SELECT COUNT(*) AS total FROM bets WHERE status='ACTIVE' AND mode='demo'").catch(() => ({ total: 0 })),
+    first(env.DB, "SELECT COUNT(*) AS total FROM apple_games WHERE status='ACTIVE' AND mode='demo'").catch(() => ({ total: 0 })),
     first(env.DB, "SELECT status FROM rounds WHERE status IN ('BETTING','FLYING') ORDER BY id DESC LIMIT 1").catch(() => null),
     first(env.DB, 'SELECT COALESCE(SUM(request_count),0) AS total FROM api_rate_limits WHERE window_started_at >= ?', [Date.now() - 10 * 60 * 1000]).catch(() => ({ total: 0 }))
   ]);
   return json({ generatedAt: Date.now(), durationMs: Date.now() - startedAt,
     database: { status: databaseStatus, latencyMs: databaseLatencyMs },
     coordinator: { status: coordinatorStatus },
-    activity: { activeSessions: Number(sessions?.total || 0), activeBets: Number(activeBets?.total || 0), requestsLast10Min: Number(recentLimits?.total || 0) },
+    activity: { activeSessions: Number(sessions?.total || 0), activeBets: Number(activeBets?.total || 0),
+      activeAppleGames: Number(activeAppleGames?.total || 0), requestsLast10Min: Number(recentLimits?.total || 0) },
     game: { state: activeRound?.status || 'STOPPED' } });
 }
 
@@ -528,7 +538,7 @@ async function routeApi(request, env) {
   if (path === '/api/game/cashout' && method === 'POST') return cashout(request, env, user);
   if (path === '/api/wallet/summary' && method === 'GET') {
     requireAuth(user);
-    return json({ balance: 0, active: false, available: false, message: 'محفظة تجريبية للعرض فقط. لا توجد أرصدة قابلة للاستخدام أو معاملات مالية.' });
+    return json({ balance: 0, active: false, available: false, message: 'غير متوفر السحب والإيداع في هذا الإصدار.' });
   }
   if (path === '/api/account/mode' && method === 'POST') {
     requireAuth(user);
